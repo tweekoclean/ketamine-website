@@ -24,4 +24,3 @@ npm run build
 ```
 
 Discord: [discord.gg/ketamine](https://discord.gg/ketamine)
-
