@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import * as ketCrypto from './crypto.mjs';
 
@@ -168,6 +170,52 @@ let initError = null;
 let serverKey = null;
 let masterKey = null;
 
+function decodePemOrPath(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
+  if (!trimmed) return '';
+
+  // Direct PEM (possibly with escaped \n)
+  const unescaped = trimmed.replace(/\\n/g, '\n');
+  if (unescaped.includes('-----BEGIN ')) {
+    return unescaped;
+  }
+
+  // File path on disk (e.g. /app/certificate.pem or certs/certificate.pem)
+  if (trimmed.length < 260 && existsSync(trimmed)) {
+    try {
+      const content = readFileSync(trimmed, 'utf8');
+      if (content.includes('-----BEGIN ')) return content;
+    } catch {
+      // ignore
+    }
+  }
+
+  // Base64-encoded PEM
+  if (/^[A-Za-z0-9+/=\r\n]+$/.test(trimmed) && trimmed.length > 64) {
+    try {
+      const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
+      if (decoded.includes('-----BEGIN ')) return decoded;
+    } catch {
+      // ignore
+    }
+  }
+
+  return '';
+}
+
+function stripSslParamsFromUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    for (const param of ['sslmode', 'ssl', 'sslcert', 'sslkey', 'sslrootcert', 'sslcrl']) {
+      parsed.searchParams.delete(param);
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 function resolveSslConfig(connectionString) {
   const isLocal =
     connectionString.includes('localhost') ||
@@ -176,21 +224,104 @@ function resolveSslConfig(connectionString) {
 
   if (isLocal) return false;
 
-  const rawCert =
-    process.env.DATABASE_CERT ||
-    process.env.DATABASE_CA ||
-    process.env.PGSSLROOTCERT ||
-    process.env.SQUARECLOUD_DB_CERT ||
-    '';
+  let ca = '';
+  let cert = '';
+  let key = '';
+  const detectedSources = [];
 
-  if (rawCert && rawCert.includes('BEGIN CERTIFICATE')) {
+  const absorbPem = (pem, source, hint = 'any') => {
+    if (!pem) return;
+    const hasCert = pem.includes('-----BEGIN CERTIFICATE-----');
+    const hasKey =
+      pem.includes('-----BEGIN PRIVATE KEY-----') ||
+      pem.includes('-----BEGIN RSA PRIVATE KEY-----') ||
+      pem.includes('-----BEGIN EC PRIVATE KEY-----');
+
+    if (hasKey && !key) {
+      key = pem;
+      detectedSources.push(`${source}:key`);
+    }
+    if (hasCert) {
+      if (hint === 'ca') {
+        if (!ca) {
+          ca = pem;
+          detectedSources.push(`${source}:ca`);
+        }
+      } else {
+        if (!cert) {
+          cert = pem;
+          detectedSources.push(`${source}:cert`);
+        }
+        if (!ca) {
+          ca = pem;
+        }
+      }
+    }
+  };
+
+  // 1. Scan explicit & Square Cloud auto-injected env vars
+  const envEntries = Object.entries(process.env);
+  for (const [envName, envVal] of envEntries) {
+    if (!envVal) continue;
+    const upper = envName.toUpperCase();
+    const looksRelevant =
+      upper.includes('CERT') ||
+      upper.includes('PEM') ||
+      upper.includes('SSL') ||
+      upper.includes('DATABASE') ||
+      upper.includes('DB_') ||
+      upper.includes('SQUARECLOUD');
+    if (!looksRelevant || upper === 'DATABASE_URL') continue;
+
+    const pem = decodePemOrPath(envVal);
+    if (!pem) continue;
+    const hint = upper.includes('CA') || upper.includes('ROOT') ? 'ca' : 'any';
+    absorbPem(pem, `env:${envName}`, hint);
+  }
+
+  // 2. Fallback to standard certificate files in project root or certs/
+  const candidateFiles = [
+    { path: resolve('certificate.pem'), hint: 'any' },
+    { path: resolve('certs', 'certificate.pem'), hint: 'any' },
+    { path: resolve('ca-certificate.crt'), hint: 'ca' },
+    { path: resolve('certs', 'ca-certificate.crt'), hint: 'ca' },
+    { path: resolve('private-key.key'), hint: 'any' },
+    { path: resolve('certs', 'private-key.key'), hint: 'any' },
+  ];
+
+  for (const item of candidateFiles) {
+    if (!existsSync(item.path)) continue;
+    try {
+      const pem = readFileSync(item.path, 'utf8');
+      absorbPem(pem, `file:${item.path.split(/[\\/]/).pop()}`, item.hint);
+    } catch {
+      // ignore
+    }
+  }
+
+  // If ca-certificate.crt was provided without separate cert, use it as cert too
+  if (!cert && ca) cert = ca;
+
+  if (cert && key) {
+    console.log(`[Ketamine API] Loaded PostgreSQL mTLS client credentials (${detectedSources.join(', ')})`);
     return {
-      rejectUnauthorized: true,
-      ca: rawCert.replace(/\\n/g, '\n'),
+      ca: ca || cert,
+      cert,
+      key,
+      rejectUnauthorized: false,
     };
   }
 
-  return { rejectUnauthorized: false };
+  const relevantEnvNames = envEntries
+    .map(([k]) => k)
+    .filter((k) => /DATABASE|PGSSL|CERT|PEM|SQUARE/i.test(k));
+  console.warn(
+    `[Ketamine API] No mTLS client cert+key found yet. Detected DB/TLS env var names: [${relevantEnvNames.join(', ')}]`
+  );
+  return {
+    ...(ca ? { ca } : {}),
+    rejectUnauthorized: false,
+  };
 }
 
 export function isDbReady() {
@@ -252,8 +383,10 @@ export async function initDatabase() {
   }
 
   try {
+    // Strip ?sslmode=... query params so node-postgres does not override our custom mTLS ssl object
+    const cleanConnectionString = stripSslParamsFromUrl(connectionString);
     pool = new Pool({
-      connectionString,
+      connectionString: cleanConnectionString,
       ssl: resolveSslConfig(connectionString),
       max: 10,
       idleTimeoutMillis: 30_000,

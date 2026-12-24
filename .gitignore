@@ -4,5 +4,9 @@ dist/
 .env
 .env.*
 *.local
+*.pem
+*.key
+*.crt
+certs/
 .DS_Store
 Thumbs.db
