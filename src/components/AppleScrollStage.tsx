@@ -63,38 +63,38 @@ export function AppleScrollStage() {
   // --- DUAL-WINDOW 3D RIG (Hidden below fold on load -> dramatic rise on scroll) ---
   const rigRotateX = useTransform(
     smoothProgress,
-    [0.04, 0.24, 0.44, 0.72, 0.9, 1],
-    [40, 0, 4, -2, 0, 12]
+    [0.04, 0.24, 0.44, 0.72, 0.94, 1],
+    [40, 0, 4, -2, 0, 8]
   );
   const rigRotateY = useTransform(
     smoothProgress,
-    [0.04, 0.24, 0.36, 0.56, 0.66, 0.88, 0.96],
+    [0.04, 0.24, 0.36, 0.56, 0.66, 0.94, 1],
     [0, 0, -13, -13, 12, 12, 0]
   );
   const rigRotateZ = useTransform(
     smoothProgress,
-    [0.04, 0.24, 0.36, 0.56, 0.66, 0.88, 0.96],
+    [0.04, 0.24, 0.36, 0.56, 0.66, 0.94, 1],
     [0, 0, -1.2, -1.2, 1.1, 1.1, 0]
   );
   const rigScale = useTransform(
     smoothProgress,
-    [0.04, 0.24, 0.36, 0.56, 0.66, 0.88, 1],
-    [0.78, 1.02, 0.9, 0.9, 0.9, 0.9, 0.84]
+    [0.04, 0.24, 0.36, 0.56, 0.66, 0.94, 1],
+    [0.78, 1.02, 0.9, 0.9, 0.9, 0.9, 0.86]
   );
   const rigY = useTransform(
     smoothProgress,
-    [0.02, 0.24, 0.5, 0.88, 1],
-    ['92vh', '0vh', '0vh', '0vh', '-10vh']
+    [0.02, 0.24, 0.5, 0.94, 1],
+    ['92vh', '0vh', '0vh', '0vh', '-6vh']
   );
   const rigX = useTransform(
     smoothProgress,
-    [0.04, 0.26, 0.38, 0.56, 0.66, 0.88, 0.98],
-    ['0%', '0%', '22%', '22%', '-23%', '-23%', '0%']
+    [0.04, 0.26, 0.38, 0.56, 0.66, 0.94, 1],
+    ['0%', '0%', '22%', '22%', '-23%', '-23%', '-12%']
   );
   const rigOpacity = useTransform(
     smoothProgress,
-    [0, 0.06, 0.16, 0.9, 1],
-    [0, 0, 1, 1, 0.22]
+    [0, 0.06, 0.16, 0.94, 1],
+    [0, 0, 1, 1, 0.35]
   );
 
   // Specular glass sheen sweeping across both panels driven 1:1 by scroll
@@ -103,63 +103,63 @@ export function AppleScrollStage() {
   // Individual panel 3D split parallax (main panel vs live ESP preview panel)
   const mainPanelOpacity = useTransform(
     smoothProgress,
-    [0, 0.56, 0.66, 0.86, 0.94],
-    [1, 1, 0.58, 0.58, 1]
+    [0, 0.56, 0.66, 0.94, 1],
+    [1, 1, 0.58, 0.58, 0.85]
   );
   const mainPanelScale = useTransform(
     smoothProgress,
-    [0, 0.28, 0.44, 0.56, 0.66, 0.86, 0.95],
-    [1, 1.02, 1.03, 1.0, 0.93, 0.93, 1]
+    [0, 0.28, 0.44, 0.56, 0.66, 0.94, 1],
+    [1, 1.02, 1.03, 1.0, 0.93, 0.93, 0.98]
   );
   const mainPanelX = useTransform(
     smoothProgress,
-    [0, 0.56, 0.66, 0.86, 0.96],
-    [0, 0, -14, -14, 0]
+    [0, 0.56, 0.66, 0.94, 1],
+    [0, 0, -14, -14, -4]
   );
   const mainBorderGlow = useTransform(smoothProgress, [0.32, 0.4, 0.52, 0.6], [0, 1, 1, 0]);
 
   const previewOffsetX = useTransform(
     smoothProgress,
-    [0, 0.26, 0.42, 0.66, 0.86, 0.96],
-    [0, 0, 12, 22, 22, 0]
+    [0, 0.26, 0.42, 0.66, 0.94, 1],
+    [0, 0, 12, 22, 22, 10]
   );
   const previewOffsetY = useTransform(
     smoothProgress,
-    [0, 0.26, 0.42, 0.66, 0.86, 0.96],
-    [0, 0, -10, -14, -14, 0]
+    [0, 0.26, 0.42, 0.66, 0.94, 1],
+    [0, 0, -10, -14, -14, -6]
   );
   const previewScale = useTransform(
     smoothProgress,
-    [0, 0.56, 0.68, 0.86, 0.95],
-    [1, 1, 1.11, 1.11, 1]
+    [0, 0.56, 0.68, 0.94, 1],
+    [1, 1, 1.11, 1.11, 1.03]
   );
   const previewGlowOpacity = useTransform(
     smoothProgress,
-    [0.56, 0.68, 0.84, 0.92],
+    [0.56, 0.68, 0.92, 0.99],
     [0, 1, 1, 0]
   );
 
   // Expanding kinetic violet ring as panels unfold from Hero into Chapter 1
-  const pulseRingScale = useTransform(smoothProgress, [0.06, 0.34, 0.68, 0.92], [0.55, 1.28, 1.12, 1.45]);
-  const pulseRingOpacity = useTransform(smoothProgress, [0.04, 0.14, 0.28, 0.52, 0.72, 0.94], [0, 0.12, 0.38, 0.22, 0.34, 0.04]);
+  const pulseRingScale = useTransform(smoothProgress, [0.06, 0.34, 0.68, 0.96], [0.55, 1.28, 1.12, 1.38]);
+  const pulseRingOpacity = useTransform(smoothProgress, [0.04, 0.14, 0.28, 0.52, 0.72, 0.98], [0, 0.12, 0.38, 0.22, 0.34, 0.08]);
 
   // Studio violet rim backlight tracking rig horizontal shift
   const glowScale = useTransform(smoothProgress, [0, 0.45, 0.85], [0.85, 1.22, 1.05]);
-  const glowOpacity = useTransform(smoothProgress, [0, 0.24, 0.85, 1], [0.55, 0.9, 0.82, 0.25]);
+  const glowOpacity = useTransform(smoothProgress, [0, 0.24, 0.88, 1], [0.55, 0.9, 0.82, 0.35]);
 
   // Grounded studio floor shadow beneath the floating panels
-  const floorShadowOpacity = useTransform(smoothProgress, [0.06, 0.24, 0.85, 1], [0, 0.85, 0.8, 0.15]);
-  const floorShadowScaleX = useTransform(smoothProgress, [0.08, 0.26, 0.68, 0.95], [0.7, 1.05, 0.96, 0.8]);
+  const floorShadowOpacity = useTransform(smoothProgress, [0.06, 0.24, 0.92, 1], [0, 0.85, 0.8, 0.25]);
+  const floorShadowScaleX = useTransform(smoothProgress, [0.08, 0.26, 0.68, 0.98], [0.7, 1.05, 0.96, 0.84]);
 
   // --- CHAPTER 1 EDITORIAL OVERLAY (Left side) ---
   const ch1Opacity = useTransform(smoothProgress, [0.32, 0.4, 0.52, 0.58], [0, 1, 1, 0]);
   const ch1Y = useTransform(smoothProgress, [0.32, 0.4, 0.52, 0.58], [40, 0, 0, -40]);
   const ch1FloatChipY = useTransform(smoothProgress, [0.32, 0.58], [16, -16]);
 
-  // --- CHAPTER 2 EDITORIAL OVERLAY (Right side) ---
-  const ch2Opacity = useTransform(smoothProgress, [0.6, 0.68, 0.84, 0.9], [0, 1, 1, 0]);
-  const ch2Y = useTransform(smoothProgress, [0.6, 0.68, 0.84, 0.9], [40, 0, 0, -40]);
-  const ch2FloatChipY = useTransform(smoothProgress, [0.6, 0.9], [18, -14]);
+  // --- CHAPTER 2 EDITORIAL OVERLAY (Right side — stays visible right to handoff) ---
+  const ch2Opacity = useTransform(smoothProgress, [0.6, 0.68, 0.92, 0.99], [0, 1, 1, 0]);
+  const ch2Y = useTransform(smoothProgress, [0.6, 0.68, 0.92, 0.99], [40, 0, 0, -28]);
+  const ch2FloatChipY = useTransform(smoothProgress, [0.6, 0.98], [18, -14]);
 
   // Vertical chapter rail progress fill
   const railHeight = useTransform(smoothProgress, [0, 1], ['0%', '100%']);
@@ -173,7 +173,7 @@ export function AppleScrollStage() {
         ref={containerRef}
         onMouseMove={handleStageMove}
         onMouseLeave={handleStageLeave}
-        className="relative hidden h-[390vh] lg:block"
+        className="relative hidden h-[310vh] lg:block"
       >
         <div className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden">
           {/* Dynamic studio purple backlight following the 3D rig */}

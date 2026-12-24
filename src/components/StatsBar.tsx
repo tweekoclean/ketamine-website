@@ -31,7 +31,7 @@ const PILLARS: Pillar[] = [
 
 export function StatsBar() {
   return (
-    <section className="relative py-10 sm:py-14">
+    <section className="relative pt-2 pb-10 sm:pt-4 sm:pb-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 24 }}

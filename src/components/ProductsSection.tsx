@@ -124,7 +124,7 @@ function ProductCard({
 
 export function ProductsSection({ onSelectProduct }: ProductsSectionProps) {
   return (
-    <section id="products" className="relative bg-transparent py-24 sm:py-32">
+    <section id="products" className="relative bg-transparent pt-14 pb-24 sm:pt-20 sm:pb-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
