@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { Pool } from 'pg';
 import * as ketCrypto from './crypto.mjs';
 
@@ -184,6 +185,16 @@ function decodePemFromEnv(raw) {
     try {
       const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
       if (decoded.includes('-----BEGIN ')) return decoded;
+    } catch {
+      // ignore
+    }
+  }
+
+  // Square Cloud env var pointing to its managed TLS cert path (e.g. DATABASE_CERT_PATH)
+  if (trimmed.length < 260 && existsSync(trimmed)) {
+    try {
+      const content = readFileSync(trimmed, 'utf8');
+      if (content.includes('-----BEGIN ')) return content;
     } catch {
       // ignore
     }
