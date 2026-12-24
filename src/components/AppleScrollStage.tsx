@@ -249,7 +249,7 @@ export function AppleScrollStage() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] px-6 py-3 text-sm font-medium text-[#F5F5F7] backdrop-blur-md transition-all hover:border-white/[0.26] hover:bg-white/[0.08]"
               >
-                <span>discord.gg/ketamine</span>
+                <span>Discord</span>
                 <ArrowUpRight className="h-4 w-4 text-[#A77BFF]" />
               </a>
             </motion.div>
@@ -558,7 +558,7 @@ export function AppleScrollStage() {
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] px-6 py-3 text-sm font-medium text-white"
             >
-              <span>discord.gg/ketamine</span>
+              <span>Discord</span>
               <ArrowUpRight className="h-4 w-4" />
             </a>
           </div>

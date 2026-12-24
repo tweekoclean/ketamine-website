@@ -206,7 +206,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                   onClick={() => setMobileOpen(false)}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#7B3FE4] py-3.5 text-sm font-semibold text-white"
                 >
-                  <span>discord.gg/ketamine</span>
+                  <span>Discord</span>
                   <ArrowUpRight className="h-4 w-4" />
                 </a>
               </div>

@@ -611,7 +611,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   rel="noopener noreferrer"
                   className="text-[#A77BFF] hover:text-white"
                 >
-                  discord.gg/ketamine
+                  Discord
                 </a>
               </p>
             </div>

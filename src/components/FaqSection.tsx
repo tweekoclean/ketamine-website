@@ -35,7 +35,7 @@ export function FaqSection() {
                 rel="noopener noreferrer"
                 className="mt-7 inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.03] px-5 py-2.5 text-xs font-semibold text-white transition-all hover:border-[#7B3FE4] hover:bg-[#7B3FE4]"
               >
-                <span>discord.gg/ketamine</span>
+                <span>Discord</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </a>
             </div>

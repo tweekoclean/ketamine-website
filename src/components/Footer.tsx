@@ -29,7 +29,7 @@ export function Footer({ onNavigate, onSelectProduct, onOpenLegal }: FooterProps
               rel="noopener noreferrer"
               className="mt-6 inline-flex items-center gap-1.5 font-mono text-xs text-[#A77BFF] transition-colors hover:text-white"
             >
-              <span>discord.gg/ketamine</span>
+              <span>Discord</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           </div>
