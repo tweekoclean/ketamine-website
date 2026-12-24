@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand: #7b3fe4;
+  --color-brand-deep: #4c1d95;
+  --color-brand-soft: #a77bff;
+  --color-brand-light: #d6c2ff;
+}
+
+@layer base {
+  html {
+    background-color: #000000;
+    color: #f5f5f7;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #000000;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1d1d22;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #7b3fe4;
+}
+
+/* Editorial matte surface */
+.surface-matte {
+  background: #09090d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Hairline metallic rim */
+.rim-top {
+  position: relative;
+}
+
+.rim-top::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(167, 123, 255, 0.35) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* Official game artwork dark editorial banner color-grading */
+.banner-grade {
+  filter: saturate(0.58) contrast(1.14) brightness(0.76);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), filter 0.5s ease;
+}
+
+.group:hover .banner-grade {
+  filter: saturate(0.78) contrast(1.16) brightness(0.86);
+}
+
+/* Subtle specular hover sweep */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -120%;
+  width: 60%;
+  height: 200%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.2),
+    transparent
+  );
+  transform: skewX(-24deg);
+  transition: left 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  left: 145%;
+}
+
+/* 3D perspective container */
+.perspective-1600 {
+  perspective: 1600px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Minimalist range input for Dashboard */
+input[type="range"].ket-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
+input[type="range"].ket-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #f5f5f7;
+  border: 2px solid #7b3fe4;
+  box-shadow: 0 0 10px rgba(123, 63, 228, 0.7);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].ket-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+@keyframes pulseSubtle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.animate-pulse-subtle {
+  animation: pulseSubtle 2.4s ease-in-out infinite;
+}
+
+/* Architectural coordinate grid + subtle logo hex mesh */
+.studio-grid-mesh {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+.studio-hex-mesh {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='110' viewBox='0 0 64 110'%3E%3Cg fill='none' stroke='%23a77bff' stroke-opacity='0.075' stroke-width='1'%3E%3Cpath d='M32 0L64 18.5v37L32 74 0 55.5v-37zM32 110l32-18.5v-37L32 74 0 55.5v37z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 64px 110px;
+}
+
+/* Ultra-fine OLED film grain */
+.studio-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+@keyframes studioDriftA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(38px, -24px, 0) scale(1.07);
+  }
+}
+
+@keyframes studioDriftB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-32px, 26px, 0) scale(0.95);
+  }
+}
+
+.studio-drift-a {
+  animation: studioDriftA 18s ease-in-out infinite;
+}
+
+.studio-drift-b {
+  animation: studioDriftB 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-drift-a,
+  .studio-drift-b {
+    animation: none;
+  }
+}
