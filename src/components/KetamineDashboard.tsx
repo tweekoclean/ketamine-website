@@ -6,6 +6,7 @@ import {
   Copy,
   Database,
   Download,
+  ImagePlus,
   KeyRound,
   LogOut,
   Package,
@@ -20,6 +21,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { DISCORD_URL } from '../data/products';
 import { KetamineLogo } from './KetamineLogo';
@@ -70,6 +72,7 @@ interface AdminKey {
   status: string;
   label: string;
   created_at: number;
+  extras?: { id: number; name: string }[];
 }
 
 interface AdminReseller {
@@ -373,6 +376,32 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     if (!res.ok) return flash('err', res.error || 'DLL upload failed');
     flash('ok', `Uploaded ${res.filename} (AES-256-GCM encrypted in PostgreSQL)`);
     await loadAdminPortal(keyProductFilter, logFilter);
+  };
+
+  const handleImageUpload = async (pid: number, file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    const res = await apiJson(`/api/admin/products/${pid}/image`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) return flash('err', res.error || 'Image upload failed');
+    flash('ok', 'Product icon updated (used in website and C++ loader atlas)');
+    await loadAdminPortal(keyProductFilter, logFilter);
+  };
+
+  const handleFetchTlsPin = async () => {
+    const res = await apiJson<{ header?: string; cert_pin_hex?: string | null }>(
+      '/api/admin/pinned-header?pin_cert=1'
+    );
+    if (!res.ok || !res.header) return flash('err', res.error || 'Could not fetch TLS pin');
+    setPinnedHeader(res.header);
+    flash(
+      'ok',
+      res.cert_pin_hex
+        ? `Fetched live TLS SPKI pin for https://ketamine.win (${res.cert_pin_hex.slice(0, 16)}...)`
+        : 'Generated PinnedKeys.h (TLS pin unavailable while offline)'
+    );
   };
 
   const handleLoaderUpload = async (file: File) => {
@@ -983,17 +1012,24 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       key={p.id}
                       className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl lg:flex-row lg:items-center"
                     >
-                      <div>
-                        <div className="flex items-center gap-2.5">
-                          <h3 className="font-display text-base font-bold text-white">{p.name}</h3>
-                          <span className="font-mono text-[11px] text-[#A77BFF]">/{p.slug}</span>
-                          <span className="font-mono text-[11px] text-[#7D7D85]">v{p.version}</span>
+                      <div className="flex items-center gap-3.5">
+                        <img
+                          src={`/media/product/${p.id}`}
+                          alt={p.name}
+                          className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.1] bg-black object-cover"
+                        />
+                        <div>
+                          <div className="flex items-center gap-2.5">
+                            <h3 className="font-display text-base font-bold text-white">{p.name}</h3>
+                            <span className="font-mono text-[11px] text-[#A77BFF]">/{p.slug}</span>
+                            <span className="font-mono text-[11px] text-[#7D7D85]">v{p.version}</span>
+                          </div>
+                          <p className="mt-1 font-mono text-[11px] text-[#8E8E93]">
+                            {p.file_name
+                              ? `Encrypted build: ${p.file_name} (${Math.round((p.file_size || 0) / 1024)} KB)`
+                              : 'No DLL build uploaded yet'}
+                          </p>
                         </div>
-                        <p className="mt-1 font-mono text-[11px] text-[#8E8E93]">
-                          {p.file_name
-                            ? `Encrypted build: ${p.file_name} (${Math.round((p.file_size || 0) / 1024)} KB)`
-                            : 'No DLL build uploaded yet'}
-                        </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -1007,6 +1043,21 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                           <option value="update">update</option>
                           <option value="outdated">outdated</option>
                         </select>
+
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#E5E5EA] hover:border-[#7B3FE4]">
+                          <ImagePlus className="h-3.5 w-3.5 text-[#A77BFF]" />
+                          <span>Icon</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleImageUpload(p.id, file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
 
                         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#7B3FE4]/50 bg-[#7B3FE4]/15 px-3 py-1.5 text-xs font-semibold text-[#E5DAFF] hover:bg-[#7B3FE4]/30">
                           <Upload className="h-3.5 w-3.5" />
@@ -1147,7 +1198,63 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       {adminKeys.map((k) => (
                         <tr key={k.id} className="hover:bg-white/[0.02]">
                           <td className="px-4 py-3 font-mono text-[#D6C2FF]">{k.key}</td>
-                          <td className="px-4 py-3 text-white">{k.product_name}</td>
+                          <td className="px-4 py-3 text-white">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{k.product_name}</span>
+                              {k.extras?.map((ex) => (
+                                <span
+                                  key={ex.id}
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#7B3FE4]/40 bg-[#7B3FE4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#E5DAFF]"
+                                >
+                                  <span>+{ex.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleKeyAction('admin', k.id, 'delproduct', {
+                                        del_product_id: ex.id,
+                                      })
+                                    }
+                                    title={`Remove ${ex.name}`}
+                                    className="hover:text-rose-300"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                </span>
+                              ))}
+                              {adminProducts.filter(
+                                (p) =>
+                                  p.id !== k.product_id &&
+                                  !(k.extras || []).some((ex) => ex.id === p.id)
+                              ).length > 0 && (
+                                <select
+                                  defaultValue=""
+                                  onChange={(e) => {
+                                    const pid = Number(e.target.value);
+                                    if (pid) {
+                                      handleKeyAction('admin', k.id, 'addproduct', {
+                                        add_product_id: pid,
+                                      });
+                                    }
+                                    e.target.value = '';
+                                  }}
+                                  className="rounded border border-white/[0.1] bg-black/60 px-1.5 py-0.5 font-mono text-[10px] text-[#A77BFF]"
+                                >
+                                  <option value="">+ product</option>
+                                  {adminProducts
+                                    .filter(
+                                      (p) =>
+                                        p.id !== k.product_id &&
+                                        !(k.extras || []).some((ex) => ex.id === p.id)
+                                    )
+                                    .map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-4 py-3 font-mono text-[11px] text-[#8E8E93]">
                             {k.owner || 'Unclaimed'}
                             {k.hwid ? ` · ${k.hwid.slice(0, 10)}…` : ''}
@@ -1162,6 +1269,14 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                                 title="Reset HWID"
                               >
                                 <RotateCcw className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleKeyAction('admin', k.id, 'reset')}
+                                className="rounded border border-white/[0.1] px-2 py-1 font-mono text-[10px] hover:border-[#7B3FE4]"
+                                title="Full reset (unbind user, HWID & timer)"
+                              >
+                                Reset
                               </button>
                               <button
                                 type="button"
@@ -1352,6 +1467,14 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleFetchTlsPin}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B3FE4]/50 bg-[#7B3FE4]/15 px-3.5 py-2 text-xs font-semibold text-[#E5DAFF] hover:bg-[#7B3FE4]/30"
+                      >
+                        <Shield className="h-3.5 w-3.5" />
+                        <span>Include Live TLS Pin</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => copyText(pinnedHeader, 'pinned')}

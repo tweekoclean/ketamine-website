@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import tls from 'node:tls';
 import express from 'express';
 import multer from 'multer';
 import * as ketCrypto from './crypto.mjs';
@@ -91,7 +92,47 @@ function productEntryForLoader(product, state) {
   };
 }
 
-export function createApiRouter({ loaderFallbackPath }) {
+async function fetchLiveTlsSpkiPin(siteUrl) {
+  try {
+    const parsed = new URL(siteUrl);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname;
+    const port = Number(parsed.port || 443);
+
+    return await new Promise((resolvePin) => {
+      const sock = tls.connect(
+        { host, port, servername: host, rejectUnauthorized: false, timeout: 4000 },
+        () => {
+          try {
+            const peer = sock.getPeerCertificate(false);
+            if (!peer?.raw) {
+              sock.end();
+              resolvePin(null);
+              return;
+            }
+            const x509 = new crypto.X509Certificate(peer.raw);
+            const spkiDer = x509.publicKey.export({ type: 'spki', format: 'der' });
+            const pin = crypto.createHash('sha256').update(spkiDer).digest();
+            sock.end();
+            resolvePin(pin);
+          } catch {
+            sock.end();
+            resolvePin(null);
+          }
+        }
+      );
+      sock.on('error', () => resolvePin(null));
+      sock.on('timeout', () => {
+        sock.destroy();
+        resolvePin(null);
+      });
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
   const router = express.Router();
 
   // Middleware: require PostgreSQL ready for DB-backed routes
@@ -192,8 +233,19 @@ export function createApiRouter({ loaderFallbackPath }) {
   });
 
   router.get('/media/product/:pid', async (req, res) => {
+    const sendFallbackLogo = async () => {
+      const pillPath = publicImagesDir ? resolve(publicImagesDir, 'ketamine-pill.png') : '';
+      if (pillPath && existsSync(pillPath)) {
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.send(await readFile(pillPath));
+        return;
+      }
+      res.status(404).end();
+    };
+
     if (!db.isDbReady()) {
-      res.redirect('/images/ketamine-pill.png');
+      await sendFallbackLogo();
       return;
     }
     try {
@@ -205,9 +257,9 @@ export function createApiRouter({ loaderFallbackPath }) {
         res.send(r.rows[0].image_data);
         return;
       }
-      res.redirect('/images/ketamine-pill.png');
+      await sendFallbackLogo();
     } catch {
-      res.redirect('/images/ketamine-pill.png');
+      await sendFallbackLogo();
     }
   });
 
@@ -729,6 +781,23 @@ export function createApiRouter({ loaderFallbackPath }) {
         loader: loaderMeta.rows[0] || (existsSync(loaderFallbackPath) ? { filename: 'KetamineLoader.exe', built_in: true } : null),
         products: prods.rows,
         resellers: resellers.rows,
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Live TLS cert pin fetcher for PinnedKeys.h (matches emit_pin.py)
+  router.get('/api/admin/pinned-header', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const includeCertPin = req.query.pin_cert === '1';
+      const certPin = includeCertPin ? await fetchLiveTlsSpkiPin(SITE_DOMAIN) : null;
+      const header = ketCrypto.emitPinnedKeysHeader(db.getServerKey(), SITE_DOMAIN, certPin);
+      res.json({
+        ok: true,
+        domain: SITE_DOMAIN,
+        cert_pin_hex: certPin ? certPin.toString('hex') : null,
+        header,
       });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
