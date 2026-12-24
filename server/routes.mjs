@@ -1,0 +1,1135 @@
+import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import express from 'express';
+import multer from 'multer';
+import * as ketCrypto from './crypto.mjs';
+import * as db from './db.mjs';
+import * as services from './services.mjs';
+
+const SITE_DOMAIN = (process.env.SITE_URL || 'https://ketamine.win').replace(/\/+$/, '');
+const TOKEN_TTL = 3600;
+const COOKIE_NAME = 'ketamine_sid';
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 64 * 1024 * 1024 }, // 64 MiB max
+});
+
+function getIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.socket?.remoteAddress || '';
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      out[k] = decodeURIComponent(v);
+    }
+  }
+  return out;
+}
+
+function setSessionCookie(res, token, req) {
+  const isHttps =
+    req.secure ||
+    req.headers['x-forwarded-proto'] === 'https' ||
+    process.env.NODE_ENV === 'production';
+  const parts = [
+    `${COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${services.SESSION_TTL}`,
+  ];
+  if (isHttps) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+}
+
+function maskKey(key) {
+  return key.length > 8 ? `${key.slice(0, 4)}****${key.slice(-4)}` : key;
+}
+
+function parseDuration(body) {
+  if (body?.lifetime === true || body?.lifetime === 'true' || body?.lifetime === 'on') return 0;
+  const days = Math.max(0, Number(body?.days || 0));
+  const hours = Math.max(0, Number(body?.hours || 0));
+  return Math.floor(days * services.DAY + hours * 3600);
+}
+
+function productEntryForLoader(product, state) {
+  const loadable =
+    services.STATUS_LOADABLE.has(product.status) &&
+    product.file_id !== null &&
+    state.status === 'active';
+  return {
+    slug: product.slug,
+    name: product.name,
+    description: product.description,
+    status: product.status,
+    version: product.version,
+    pid: Number(product.id),
+    has_image: Boolean(product.image),
+    loadable,
+    key_status: state.status,
+    lifetime: state.lifetime,
+    started: state.started,
+    seconds_left: state.seconds_left,
+  };
+}
+
+export function createApiRouter({ loaderFallbackPath }) {
+  const router = express.Router();
+
+  // Middleware: require PostgreSQL ready for DB-backed routes
+  function requireDb(req, res, next) {
+    if (!db.isDbReady()) {
+      res.status(503).json({
+        ok: false,
+        error: 'Database not connected yet. Link PostgreSQL DATABASE_URL in environment variables.',
+      });
+      return;
+    }
+    next();
+  }
+
+  // Middleware: attach current web session if present
+  async function loadSession(req, _res, next) {
+    req.ketSession = null;
+    if (db.isDbReady()) {
+      const cookies = parseCookies(req);
+      const sid = cookies[COOKIE_NAME];
+      if (sid) {
+        try {
+          req.ketSession = await services.getWebSession(sid);
+          req.ketSessionToken = sid;
+        } catch {
+          req.ketSession = null;
+        }
+      }
+    }
+    next();
+  }
+
+  function requireRole(role) {
+    return (req, res, next) => {
+      if (!req.ketSession || req.ketSession.role !== role) {
+        res.status(401).json({ ok: false, error: `${role} authentication required` });
+        return;
+      }
+      next();
+    };
+  }
+
+  // Signed helper for /api/v1 loader endpoints
+  function signed(res, payload, status = 200) {
+    const full = { ...payload, server_time: Math.floor(Date.now() / 1000) };
+    return res.status(status).json(ketCrypto.envelope(db.getServerKey(), full));
+  }
+
+  function failSigned(res, message, status = 400) {
+    return signed(res, { ok: false, error: message }, status);
+  }
+
+  router.use(loadSession);
+
+  // ========================================================================= //
+  // HEALTH & PUBLIC ENDPOINTS                                                 //
+  // ========================================================================= //
+  router.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      domain: SITE_DOMAIN,
+      database_ready: db.isDbReady(),
+      database_error: db.isDbReady() ? null : db.getDbError(),
+    });
+  });
+
+  router.get('/api/public/products', async (_req, res) => {
+    if (!db.isDbReady()) {
+      res.json({ ok: true, database_ready: false, has_loader: existsSync(loaderFallbackPath), products: [] });
+      return;
+    }
+    try {
+      const prodRes = await db.query(
+        'SELECT id, slug, name, description, status, version, file_id, image, updated_at FROM products ORDER BY id ASC'
+      );
+      const loaderDb = await db.query('SELECT id FROM loader_builds ORDER BY id DESC LIMIT 1');
+      const hasLoader = loaderDb.rowCount > 0 || existsSync(loaderFallbackPath);
+
+      res.json({
+        ok: true,
+        database_ready: true,
+        has_loader: hasLoader,
+        products: prodRes.rows.map((p) => ({
+          id: Number(p.id),
+          slug: p.slug,
+          name: p.name,
+          description: p.description,
+          status: p.status,
+          version: p.version,
+          has_file: p.file_id !== null,
+          has_image: Boolean(p.image),
+          updated_at: Number(p.updated_at),
+        })),
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.get('/media/product/:pid', async (req, res) => {
+    if (!db.isDbReady()) {
+      res.redirect('/images/ketamine-pill.png');
+      return;
+    }
+    try {
+      const pid = Number(req.params.pid);
+      const r = await db.query('SELECT image_mime, image_data FROM products WHERE id = $1', [pid]);
+      if (r.rows[0]?.image_data) {
+        res.setHeader('Content-Type', r.rows[0].image_mime || 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.send(r.rows[0].image_data);
+        return;
+      }
+      res.redirect('/images/ketamine-pill.png');
+    } catch {
+      res.redirect('/images/ketamine-pill.png');
+    }
+  });
+
+  router.get('/download/loader', async (req, res) => {
+    try {
+      if (db.isDbReady()) {
+        const latest = await db.query(
+          'SELECT filename, data FROM loader_builds ORDER BY id DESC LIMIT 1'
+        );
+        if (latest.rows[0]) {
+          await db.logEvent('loader_file_download', { ip: getIp(req) });
+          res.setHeader('Content-Type', 'application/octet-stream');
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${latest.rows[0].filename || 'KetamineLoader.exe'}"`
+          );
+          res.send(latest.rows[0].data);
+          return;
+        }
+      }
+
+      if (existsSync(loaderFallbackPath)) {
+        if (db.isDbReady()) {
+          await db.logEvent('loader_file_download', { ip: getIp(req) });
+        }
+        const buf = await readFile(resolve(loaderFallbackPath));
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', 'attachment; filename="KetamineLoader.exe"');
+        res.send(buf);
+        return;
+      }
+
+      res.status(404).json({ ok: false, error: 'Loader build not uploaded yet' });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ========================================================================= //
+  // LOADER API (/api/v1) — 100% COMPATIBLE WITH C++ KetamineLoader.exe        //
+  // ========================================================================= //
+  router.get('/api/v1/hello', requireDb, async (_req, res) => {
+    try {
+      const nonce = await services.issueNonce();
+      return signed(res, {
+        ok: true,
+        fingerprint: ketCrypto.publicFingerprint(db.getServerKey()),
+        nonce,
+        min_loader: 1,
+      });
+    } catch (err) {
+      return failSigned(res, err.message, 500);
+    }
+  });
+
+  router.post('/api/v1/login', requireDb, async (req, res) => {
+    try {
+      const data = req.body || {};
+      const key = String(data.key || '').trim().toUpperCase();
+      const hwid = ketCrypto.normalizeHwid(data.hwid);
+      const nonce = String(data.nonce || '');
+
+      if (!(await services.consumeNonce(nonce))) {
+        return failSigned(res, 'stale request, retry', 409);
+      }
+      if (!key) return failSigned(res, 'missing key', 400);
+      if (!hwid) return failSigned(res, 'missing hwid', 400);
+
+      let rowRes = await db.query(
+        `SELECT k.*, p.slug, p.name, p.description, p.status, p.version, p.file_id
+         FROM keys k JOIN products p ON p.id = k.product_id WHERE k.key = $1`,
+        [key]
+      );
+      let row = rowRes.rows[0];
+      if (!row) {
+        await db.logEvent('loader_login_fail', { actorType: 'key', actor: key, ip: getIp(req), hwid });
+        return failSigned(res, 'invalid key', 401);
+      }
+      if (row.banned) {
+        return failSigned(res, 'this key is banned', 403);
+      }
+
+      await services.activateKey(row);
+      rowRes = await db.query(
+        `SELECT k.*, p.slug, p.name, p.description, p.status, p.version, p.file_id
+         FROM keys k JOIN products p ON p.id = k.product_id WHERE k.id = $1`,
+        [row.id]
+      );
+      row = rowRes.rows[0];
+      const state = services.keyState(row);
+      if (state.status !== 'active') {
+        return failSigned(res, `key is ${state.status}`, 403);
+      }
+
+      if (!row.hwid) {
+        await db.query('UPDATE keys SET hwid = $1 WHERE id = $2', [hwid, row.id]);
+      } else if (row.hwid !== hwid) {
+        await db.logEvent('loader_login_hwid_mismatch', {
+          actorType: 'key',
+          actor: key,
+          ip: getIp(req),
+          hwid,
+        });
+        return failSigned(res, 'this key is locked to another machine', 403);
+      }
+
+      const token = ketCrypto.makeToken(
+        db.getServerKey(),
+        { kid: Number(row.id), hwid, typ: 'loader' },
+        TOKEN_TTL
+      );
+      const prodRows = await services.keyProductRows(row);
+      const products = prodRows.map((p) => productEntryForLoader(p, state));
+
+      await db.logEvent('loader_login', {
+        actorType: 'key',
+        actor: key,
+        ip: getIp(req),
+        hwid,
+        detail: `${products.length} product(s)`,
+      });
+
+      return signed(res, {
+        ok: true,
+        token,
+        key: maskKey(key),
+        hwid,
+        products,
+      });
+    } catch (err) {
+      return failSigned(res, err.message, 500);
+    }
+  });
+
+  router.post('/api/v1/download', requireDb, async (req, res) => {
+    try {
+      const data = req.body || {};
+      const token = String(data.token || '');
+      const slug = String(data.slug || '').trim();
+      const hwid = ketCrypto.normalizeHwid(data.hwid);
+      const nonce = String(data.nonce || '');
+
+      if (!(await services.consumeNonce(nonce))) {
+        return failSigned(res, 'stale request, retry', 409);
+      }
+      const claims = ketCrypto.readToken(db.getServerKey(), token);
+      if (!claims || claims.typ !== 'loader') {
+        return failSigned(res, 'not authenticated', 401);
+      }
+      if (claims.hwid !== hwid) {
+        return failSigned(res, 'hwid mismatch', 403);
+      }
+
+      const keyRes = await db.query('SELECT * FROM keys WHERE id = $1', [Number(claims.kid)]);
+      const row = keyRes.rows[0];
+      if (!row) return failSigned(res, 'not authenticated', 401);
+      if (row.hwid && row.hwid !== hwid) return failSigned(res, 'hwid mismatch', 403);
+
+      const granted = await services.keyProductRows(row);
+      const target = granted.find((p) => p.slug === slug);
+      if (!target) return failSigned(res, 'this key does not grant that product', 403);
+
+      const state = services.keyState(row);
+      if (state.status !== 'active') return failSigned(res, `key is ${state.status}`, 403);
+      if (!services.STATUS_LOADABLE.has(target.status)) {
+        return failSigned(res, `product is ${target.status}`, 409);
+      }
+      if (!target.file_id) {
+        return failSigned(res, 'no build uploaded for this product', 409);
+      }
+
+      const { plaintext, meta } = await services.loadDecryptedDll(target.file_id);
+      const contentKey = crypto.randomBytes(32);
+      const aadStr = `${slug}|${hwid}`;
+      const { nonce: dlNonce, ciphertext, tag } = ketCrypto.aesgcmEncrypt(
+        contentKey,
+        plaintext,
+        Buffer.from(aadStr, 'utf8')
+      );
+
+      await db.logEvent('loader_download', {
+        actorType: 'key',
+        actor: row.key,
+        ip: getIp(req),
+        hwid,
+        detail: slug,
+      });
+
+      return signed(res, {
+        ok: true,
+        filename: meta.filename,
+        size: meta.size,
+        sha256: meta.sha256,
+        aad: aadStr,
+        content_key: ketCrypto.b64Encode(contentKey),
+        nonce: ketCrypto.b64Encode(dlNonce),
+        tag: ketCrypto.b64Encode(tag),
+        ciphertext: ketCrypto.b64Encode(ciphertext),
+      });
+    } catch (err) {
+      return failSigned(res, err.message, 500);
+    }
+  });
+
+  // ========================================================================= //
+  // WEB AUTH (/api/auth/*)                                                    //
+  // ========================================================================= //
+  router.get('/api/auth/me', (req, res) => {
+    res.json({
+      ok: true,
+      database_ready: db.isDbReady(),
+      session: req.ketSession || null,
+    });
+  });
+
+  router.post('/api/auth/logout', async (req, res) => {
+    if (db.isDbReady() && req.ketSessionToken) {
+      await services.deleteWebSession(req.ketSessionToken).catch(() => {});
+    }
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  router.post('/api/auth/register', requireDb, async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      const key = String(req.body?.key || '').trim().toUpperCase();
+
+      if (username.length < 3 || password.length < 6 || !key) {
+        res.status(400).json({ ok: false, error: 'Username (3+), password (6+), and a valid key are required' });
+        return;
+      }
+
+      const existing = await db.query('SELECT 1 FROM users WHERE username = $1', [username]);
+      if (existing.rowCount > 0) {
+        res.status(409).json({ ok: false, error: 'Username already taken' });
+        return;
+      }
+
+      const kRes = await db.query('SELECT * FROM keys WHERE key = $1', [key]);
+      const krow = kRes.rows[0];
+      if (!krow) {
+        res.status(400).json({ ok: false, error: 'Invalid license key' });
+        return;
+      }
+      if (krow.banned) {
+        res.status(403).json({ ok: false, error: 'This key is banned' });
+        return;
+      }
+      if (krow.bound_user_id) {
+        res.status(409).json({ ok: false, error: 'This key is already in use' });
+        return;
+      }
+
+      const { salt, hash } = ketCrypto.hashPassword(password);
+      const now = Math.floor(Date.now() / 1000);
+      const uRes = await db.query(
+        'INSERT INTO users (username, pw_salt, pw_hash, last_ip, created_at, last_login) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+        [username, salt, hash, getIp(req), now, now]
+      );
+      const uid = uRes.rows[0].id;
+      const redeemed = await services.redeemKey(uid, key, '', getIp(req));
+      if (!redeemed.ok) {
+        await db.query('DELETE FROM users WHERE id = $1', [uid]);
+        res.status(400).json({ ok: false, error: redeemed.error });
+        return;
+      }
+
+      await db.logEvent('register', { actorType: 'user', actor: username, ip: getIp(req), detail: key });
+      const sid = await services.createWebSession('user', uid, username);
+      setSessionCookie(res, sid, req);
+      res.json({ ok: true, session: { role: 'user', id: Number(uid), username } });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/auth/login', requireDb, async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      const r = await db.query('SELECT * FROM users WHERE username = $1', [username]);
+      const row = r.rows[0];
+      if (!row || !ketCrypto.verifyPassword(password, row.pw_salt, row.pw_hash)) {
+        await db.logEvent('web_login_fail', { actorType: 'user', actor: username, ip: getIp(req) });
+        res.status(401).json({ ok: false, error: 'Invalid username or password' });
+        return;
+      }
+      await db.query('UPDATE users SET last_ip = $1, last_login = $2 WHERE id = $3', [
+        getIp(req),
+        Math.floor(Date.now() / 1000),
+        row.id,
+      ]);
+      await db.logEvent('web_login', { actorType: 'user', actor: username, ip: getIp(req) });
+      const sid = await services.createWebSession('user', row.id, username);
+      setSessionCookie(res, sid, req);
+      res.json({ ok: true, session: { role: 'user', id: Number(row.id), username } });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/auth/admin/login', requireDb, async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      const r = await db.query('SELECT * FROM admins WHERE username = $1', [username]);
+      const row = r.rows[0];
+      if (!row || !ketCrypto.verifyPassword(password, row.pw_salt, row.pw_hash)) {
+        await db.logEvent('admin_login_fail', { actorType: 'admin', actor: username, ip: getIp(req) });
+        res.status(401).json({ ok: false, error: 'Invalid admin credentials' });
+        return;
+      }
+      await db.logEvent('admin_login', { actorType: 'admin', actor: username, ip: getIp(req) });
+      const sid = await services.createWebSession('admin', row.id, username);
+      setSessionCookie(res, sid, req);
+      res.json({ ok: true, session: { role: 'admin', id: Number(row.id), username } });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/auth/reseller/login', requireDb, async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      const r = await db.query('SELECT * FROM resellers WHERE username = $1', [username]);
+      const row = r.rows[0];
+      if (!row || !row.active || !ketCrypto.verifyPassword(password, row.pw_salt, row.pw_hash)) {
+        await db.logEvent('reseller_login_fail', { actorType: 'reseller', actor: username, ip: getIp(req) });
+        res.status(401).json({ ok: false, error: 'Invalid reseller credentials' });
+        return;
+      }
+      await db.logEvent('reseller_login', { actorType: 'reseller', actor: username, ip: getIp(req) });
+      const sid = await services.createWebSession('reseller', row.id, username);
+      setSessionCookie(res, sid, req);
+      res.json({ ok: true, session: { role: 'reseller', id: Number(row.id), username } });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ========================================================================= //
+  // USER PORTAL (/api/user/*)                                                 //
+  // ========================================================================= //
+  router.get('/api/user/dashboard', requireDb, requireRole('user'), async (req, res) => {
+    try {
+      const uid = req.ketSession.id;
+      const uRes = await db.query('SELECT id, username, hwid, created_at FROM users WHERE id = $1', [uid]);
+      const products = await services.userProducts(uid);
+      const loaderDb = await db.query('SELECT id FROM loader_builds ORDER BY id DESC LIMIT 1');
+      res.json({
+        ok: true,
+        user: uRes.rows[0],
+        products,
+        has_loader: loaderDb.rowCount > 0 || existsSync(loaderFallbackPath),
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/user/redeem', requireDb, requireRole('user'), async (req, res) => {
+    try {
+      const key = String(req.body?.key || '').trim().toUpperCase();
+      const result = await services.redeemKey(req.ketSession.id, key, '', getIp(req));
+      if (!result.ok) {
+        res.status(400).json({ ok: false, error: result.error });
+        return;
+      }
+      res.json({ ok: true, message: 'License key redeemed successfully' });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ========================================================================= //
+  // SHARED KEY ACTIONS (ADMIN + RESELLER)                                     //
+  // ========================================================================= //
+  async function handleKeyAction(req, res, scope) {
+    try {
+      const kid = Number(req.body?.key_id || 0);
+      const action = String(req.body?.action || '');
+      const kRes = await db.query('SELECT * FROM keys WHERE id = $1', [kid]);
+      const row = kRes.rows[0];
+      if (!row) {
+        res.status(404).json({ ok: false, error: 'Key not found' });
+        return;
+      }
+      if (scope === 'reseller') {
+        if (row.created_by_type !== 'reseller' || Number(row.created_by_id) !== req.ketSession.id) {
+          res.status(403).json({ ok: false, error: 'Forbidden' });
+          return;
+        }
+      }
+
+      if (action === 'addproduct') {
+        if (scope !== 'admin') {
+          res.status(403).json({ ok: false, error: 'Admin only' });
+          return;
+        }
+        const addPid = Number(req.body?.add_product_id || 0);
+        if (addPid && addPid !== Number(row.product_id)) {
+          await db.query(
+            'INSERT INTO key_products (key_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+            [kid, addPid]
+          );
+        }
+        await db.logEvent('key_add_product', {
+          actorType: scope,
+          actor: req.ketSession.username,
+          detail: `${row.key}+${addPid}`,
+        });
+        res.json({ ok: true });
+        return;
+      }
+
+      if (action === 'delproduct') {
+        if (scope !== 'admin') {
+          res.status(403).json({ ok: false, error: 'Admin only' });
+          return;
+        }
+        const delPid = Number(req.body?.del_product_id || 0);
+        await db.query('DELETE FROM key_products WHERE key_id = $1 AND product_id = $2', [kid, delPid]);
+        await db.logEvent('key_del_product', {
+          actorType: scope,
+          actor: req.ketSession.username,
+          detail: `${row.key}-${delPid}`,
+        });
+        res.json({ ok: true });
+        return;
+      }
+
+      if (action === 'ban') {
+        await db.query('UPDATE keys SET banned = TRUE WHERE id = $1', [kid]);
+      } else if (action === 'unban') {
+        await db.query('UPDATE keys SET banned = FALSE WHERE id = $1', [kid]);
+      } else if (action === 'resethwid') {
+        await db.query('UPDATE keys SET hwid = NULL WHERE id = $1', [kid]);
+        if (row.bound_user_id) {
+          await db.query('UPDATE users SET hwid = NULL WHERE id = $1', [row.bound_user_id]);
+        }
+      } else if (action === 'reset') {
+        if (row.bound_user_id) {
+          await db.query('DELETE FROM user_keys WHERE key_id = $1', [kid]);
+        }
+        await db.query(
+          'UPDATE keys SET bound_user_id = NULL, hwid = NULL, activated_at = NULL, expires_at = NULL WHERE id = $1',
+          [kid]
+        );
+      } else if (action === 'extend') {
+        const add = parseDuration(req.body);
+        if (add <= 0) {
+          res.status(400).json({ ok: false, error: 'Specify days or hours to extend' });
+          return;
+        }
+        if (row.activated_at && row.expires_at) {
+          await db.query('UPDATE keys SET expires_at = expires_at + $1 WHERE id = $2', [add, kid]);
+        } else {
+          await db.query('UPDATE keys SET duration_seconds = duration_seconds + $1 WHERE id = $2', [
+            add,
+            kid,
+          ]);
+        }
+      } else if (action === 'delete') {
+        await db.query('DELETE FROM user_keys WHERE key_id = $1', [kid]);
+        await db.query('DELETE FROM keys WHERE id = $1', [kid]);
+      } else {
+        res.status(400).json({ ok: false, error: 'Unknown action' });
+        return;
+      }
+
+      await db.logEvent('key_action', {
+        actorType: scope,
+        actor: req.ketSession.username,
+        detail: `${action} ${row.key}`,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+
+  // ========================================================================= //
+  // ADMIN PANEL (/api/admin/*)                                                //
+  // ========================================================================= //
+  router.get('/api/admin/overview', requireDb, requireRole('admin'), async (_req, res) => {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const [prods, resellers, usersC, keysC, activeC, loaderMeta] = await Promise.all([
+        db.query(
+          `SELECT p.id, p.slug, p.name, p.description, p.status, p.version, p.file_id, p.image, p.updated_at,
+                  f.filename AS file_name, f.size AS file_size, f.uploaded_at AS file_uploaded_at
+           FROM products p LEFT JOIN files f ON f.id = p.file_id ORDER BY p.id ASC`
+        ),
+        db.query(
+          `SELECT r.id, r.username, r.product_id, r.credits, r.active, r.created_at, p.name AS product_name
+           FROM resellers r JOIN products p ON p.id = r.product_id ORDER BY r.created_at DESC`
+        ),
+        db.query('SELECT COUNT(*)::int AS c FROM users'),
+        db.query('SELECT COUNT(*)::int AS c FROM keys'),
+        db.query('SELECT COUNT(*)::int AS c FROM keys WHERE banned = FALSE AND (expires_at IS NULL OR expires_at > $1)', [now]),
+        db.query('SELECT filename, size, sha256, uploaded_at FROM loader_builds ORDER BY id DESC LIMIT 1'),
+      ]);
+
+      res.json({
+        ok: true,
+        domain: SITE_DOMAIN,
+        fingerprint: ketCrypto.publicFingerprint(db.getServerKey()),
+        pinned_header: ketCrypto.emitPinnedKeysHeader(db.getServerKey(), SITE_DOMAIN),
+        statuses: services.STATUS_ALL,
+        counts: {
+          users: usersC.rows[0].c,
+          keys: keysC.rows[0].c,
+          active: activeC.rows[0].c,
+          products: prods.rowCount,
+        },
+        loader: loaderMeta.rows[0] || (existsSync(loaderFallbackPath) ? { filename: 'KetamineLoader.exe', built_in: true } : null),
+        products: prods.rows,
+        resellers: resellers.rows,
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post(
+    '/api/admin/products',
+    requireDb,
+    requireRole('admin'),
+    upload.single('image'),
+    async (req, res) => {
+      try {
+        const name = String(req.body?.name || '').trim();
+        const slug = String(req.body?.slug || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, '')
+          .replace(/^-+|-+$/g, '');
+        const description = String(req.body?.description || '').trim();
+        if (!name || !slug) {
+          res.status(400).json({ ok: false, error: 'Name and slug are required' });
+          return;
+        }
+        const exists = await db.query('SELECT 1 FROM products WHERE slug = $1', [slug]);
+        if (exists.rowCount > 0) {
+          res.status(409).json({ ok: false, error: 'Slug already exists' });
+          return;
+        }
+        const now = Math.floor(Date.now() / 1000);
+        const inserted = await db.query(
+          `INSERT INTO products (slug, name, description, status, created_at, updated_at)
+           VALUES ($1,$2,$3,'testing',$4,$5) RETURNING id`,
+          [slug, name, description, now, now]
+        );
+        const pid = inserted.rows[0].id;
+        if (req.file?.buffer) {
+          await services.storeProductImage(pid, req.file.buffer);
+        }
+        await db.logEvent('product_create', {
+          actorType: 'admin',
+          actor: req.ketSession.username,
+          detail: slug,
+        });
+        res.json({ ok: true, id: pid });
+      } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+      }
+    }
+  );
+
+  router.post('/api/admin/products/:pid/status', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const pid = Number(req.params.pid);
+      const status = String(req.body?.status || '');
+      if (!services.STATUS_ALL.includes(status)) {
+        res.status(400).json({ ok: false, error: 'Invalid status' });
+        return;
+      }
+      await db.query('UPDATE products SET status = $1, updated_at = $2 WHERE id = $3', [
+        status,
+        Math.floor(Date.now() / 1000),
+        pid,
+      ]);
+      await db.logEvent('product_status', {
+        actorType: 'admin',
+        actor: req.ketSession.username,
+        detail: `${pid}->${status}`,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post(
+    '/api/admin/products/:pid/upload',
+    requireDb,
+    requireRole('admin'),
+    upload.single('dll'),
+    async (req, res) => {
+      try {
+        const pid = Number(req.params.pid);
+        const pRes = await db.query('SELECT * FROM products WHERE id = $1', [pid]);
+        const prod = pRes.rows[0];
+        if (!prod) {
+          res.status(404).json({ ok: false, error: 'Product not found' });
+          return;
+        }
+        if (!req.file?.buffer || req.file.buffer.length < 2) {
+          res.status(400).json({ ok: false, error: 'Choose a .dll file' });
+          return;
+        }
+        if (req.file.buffer[0] !== 0x4d || req.file.buffer[1] !== 0x5a) {
+          res.status(400).json({ ok: false, error: 'Invalid PE/DLL file (missing MZ header)' });
+          return;
+        }
+        const version = String(req.body?.version || '').trim() || prod.version;
+        await services.storeEncryptedDll(
+          pid,
+          req.file.originalname,
+          req.file.buffer,
+          version,
+          `admin:${req.ketSession.username}`
+        );
+        await db.logEvent('file_upload', {
+          actorType: 'admin',
+          actor: req.ketSession.username,
+          detail: `${prod.slug} ${req.file.originalname} ${req.file.buffer.length}B v${version}`,
+        });
+        res.json({ ok: true, filename: req.file.originalname, size: req.file.buffer.length, version });
+      } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+      }
+    }
+  );
+
+  router.post(
+    '/api/admin/products/:pid/image',
+    requireDb,
+    requireRole('admin'),
+    upload.single('image'),
+    async (req, res) => {
+      try {
+        const pid = Number(req.params.pid);
+        if (!req.file?.buffer) {
+          res.status(400).json({ ok: false, error: 'Choose an image file' });
+          return;
+        }
+        const out = await services.storeProductImage(pid, req.file.buffer);
+        if (!out.ok) {
+          res.status(400).json(out);
+          return;
+        }
+        await db.logEvent('product_image', {
+          actorType: 'admin',
+          actor: req.ketSession.username,
+          detail: String(pid),
+        });
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+      }
+    }
+  );
+
+  router.delete('/api/admin/products/:pid', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const pid = Number(req.params.pid);
+      const pRes = await db.query('SELECT slug, name FROM products WHERE id = $1', [pid]);
+      if (!pRes.rows[0]) {
+        res.status(404).json({ ok: false, error: 'Product not found' });
+        return;
+      }
+      await db.query('DELETE FROM products WHERE id = $1', [pid]);
+      await db.logEvent('product_delete', {
+        actorType: 'admin',
+        actor: req.ketSession.username,
+        detail: pRes.rows[0].slug,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post(
+    '/api/admin/loader/upload',
+    requireDb,
+    requireRole('admin'),
+    upload.single('loader'),
+    async (req, res) => {
+      try {
+        if (!req.file?.buffer || req.file.buffer.length < 2) {
+          res.status(400).json({ ok: false, error: 'Choose a KetamineLoader.exe file' });
+          return;
+        }
+        const sha = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
+        await db.query(
+          `INSERT INTO loader_builds (filename, data, size, sha256, uploaded_at, uploaded_by)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [
+            req.file.originalname || 'KetamineLoader.exe',
+            req.file.buffer,
+            req.file.buffer.length,
+            sha,
+            Math.floor(Date.now() / 1000),
+            req.ketSession.username,
+          ]
+        );
+        await db.logEvent('loader_build_upload', {
+          actorType: 'admin',
+          actor: req.ketSession.username,
+          detail: `${req.file.originalname} (${req.file.buffer.length}B)`,
+        });
+        res.json({ ok: true, filename: req.file.originalname, size: req.file.buffer.length, sha256: sha });
+      } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+      }
+    }
+  );
+
+  router.get('/api/admin/keys', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const pid = req.query.product ? Number(req.query.product) : null;
+      const sql = pid
+        ? `SELECT k.*, p.name AS product_name, u.username AS owner FROM keys k
+           JOIN products p ON p.id = k.product_id LEFT JOIN users u ON u.id = k.bound_user_id
+           WHERE k.product_id = $1 ORDER BY k.created_at DESC LIMIT 500`
+        : `SELECT k.*, p.name AS product_name, u.username AS owner FROM keys k
+           JOIN products p ON p.id = k.product_id LEFT JOIN users u ON u.id = k.bound_user_id
+           ORDER BY k.created_at DESC LIMIT 500`;
+      const [rowsRes, extrasRes] = await Promise.all([
+        db.query(sql, pid ? [pid] : []),
+        db.query(
+          'SELECT kp.key_id, p.id AS pid, p.name FROM key_products kp JOIN products p ON p.id = kp.product_id'
+        ),
+      ]);
+
+      const extrasMap = new Map();
+      for (const r of extrasRes.rows) {
+        const list = extrasMap.get(r.key_id) || [];
+        list.push({ id: Number(r.pid), name: r.name });
+        extrasMap.set(r.key_id, list);
+      }
+
+      const keys = rowsRes.rows.map((r) => {
+        const st = services.keyState(r);
+        return {
+          id: Number(r.id),
+          key: r.key,
+          product_id: Number(r.product_id),
+          product_name: r.product_name,
+          owner: r.owner || null,
+          hwid: r.hwid || null,
+          banned: Boolean(r.banned),
+          status: st.status,
+          label: services.daysLabel(st),
+          created_at: Number(r.created_at),
+          extras: extrasMap.get(r.id) || [],
+        };
+      });
+
+      res.json({ ok: true, keys });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/admin/keys/generate', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const pid = Number(req.body?.product_id || 0);
+      const count = Number(req.body?.count || 1);
+      const duration = parseDuration(req.body);
+      const made = await services.generateKeys(pid, count, duration, 'admin', req.ketSession.id);
+      await db.logEvent('key_generate', {
+        actorType: 'admin',
+        actor: req.ketSession.username,
+        detail: `${made.length} for product ${pid}`,
+      });
+      res.json({ ok: true, keys: made });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/admin/keys/action', requireDb, requireRole('admin'), (req, res) =>
+    handleKeyAction(req, res, 'admin')
+  );
+
+  router.post('/api/admin/resellers', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      const pid = Number(req.body?.product_id || 0);
+      const credits = req.body?.credits === '' || req.body?.credits === undefined ? -1 : Number(req.body.credits);
+
+      if (username.length < 3 || password.length < 6 || !pid) {
+        res.status(400).json({ ok: false, error: 'Username (3+), password (6+), and product are required' });
+        return;
+      }
+      const exists = await db.query('SELECT 1 FROM resellers WHERE username = $1', [username]);
+      if (exists.rowCount > 0) {
+        res.status(409).json({ ok: false, error: 'Reseller username already taken' });
+        return;
+      }
+      const { salt, hash } = ketCrypto.hashPassword(password);
+      await db.query(
+        'INSERT INTO resellers (username, pw_salt, pw_hash, product_id, credits, created_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [username, salt, hash, pid, credits, Math.floor(Date.now() / 1000), `admin:${req.ketSession.username}`]
+      );
+      await db.logEvent('reseller_create', {
+        actorType: 'admin',
+        actor: req.ketSession.username,
+        detail: username,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.get('/api/admin/users', requireDb, requireRole('admin'), async (_req, res) => {
+    try {
+      const r = await db.query(
+        `SELECT u.id, u.username, u.hwid, u.last_ip, u.created_at, u.last_login,
+                (SELECT COUNT(*)::int FROM user_keys uk WHERE uk.user_id = u.id) AS keys
+         FROM users u ORDER BY u.created_at DESC LIMIT 500`
+      );
+      res.json({ ok: true, users: r.rows });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.get('/api/admin/logs', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const typ = String(req.query.type || '').trim();
+      const [logsRes, typesRes] = await Promise.all([
+        typ
+          ? db.query('SELECT * FROM logs WHERE type = $1 ORDER BY id DESC LIMIT 400', [typ])
+          : db.query('SELECT * FROM logs ORDER BY id DESC LIMIT 400'),
+        db.query('SELECT DISTINCT type FROM logs ORDER BY type'),
+      ]);
+      res.json({
+        ok: true,
+        logs: logsRes.rows,
+        types: typesRes.rows.map((r) => r.type),
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ========================================================================= //
+  // RESELLER PANEL (/api/reseller/*)                                          //
+  // ========================================================================= //
+  router.get('/api/reseller/overview', requireDb, requireRole('reseller'), async (req, res) => {
+    try {
+      const rid = req.ketSession.id;
+      const [meRes, keysRes] = await Promise.all([
+        db.query(
+          `SELECT r.id, r.username, r.product_id, r.credits, r.active, p.name AS product_name, p.slug AS product_slug
+           FROM resellers r JOIN products p ON p.id = r.product_id WHERE r.id = $1`,
+          [rid]
+        ),
+        db.query(
+          `SELECT k.*, u.username AS owner FROM keys k LEFT JOIN users u ON u.id = k.bound_user_id
+           WHERE k.created_by_type = 'reseller' AND k.created_by_id = $1
+           ORDER BY k.created_at DESC LIMIT 500`,
+          [rid]
+        ),
+      ]);
+
+      const keys = keysRes.rows.map((r) => {
+        const st = services.keyState(r);
+        return {
+          id: Number(r.id),
+          key: r.key,
+          owner: r.owner || null,
+          hwid: r.hwid || null,
+          banned: Boolean(r.banned),
+          status: st.status,
+          label: services.daysLabel(st),
+          created_at: Number(r.created_at),
+        };
+      });
+
+      res.json({ ok: true, me: meRes.rows[0], keys });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/reseller/keys/generate', requireDb, requireRole('reseller'), async (req, res) => {
+    try {
+      const rid = req.ketSession.id;
+      const me = (await db.query('SELECT * FROM resellers WHERE id = $1', [rid])).rows[0];
+      const count = Math.max(1, Math.min(Number(req.body?.count || 1), 100));
+      const duration = parseDuration(req.body);
+      if (me.credits !== -1 && count > me.credits) {
+        res.status(400).json({ ok: false, error: 'Not enough credits' });
+        return;
+      }
+      const made = await services.generateKeys(me.product_id, count, duration, 'reseller', me.id);
+      if (me.credits !== -1) {
+        await db.query('UPDATE resellers SET credits = credits - $1 WHERE id = $2', [made.length, me.id]);
+      }
+      await db.logEvent('key_generate', {
+        actorType: 'reseller',
+        actor: req.ketSession.username,
+        detail: `${made.length} keys`,
+      });
+      res.json({ ok: true, keys: made });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/reseller/keys/action', requireDb, requireRole('reseller'), (req, res) =>
+    handleKeyAction(req, res, 'reseller')
+  );
+
+  return router;
+}

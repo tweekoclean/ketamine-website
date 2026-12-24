@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
@@ -8,6 +10,7 @@ import {
   Download,
   KeyRound,
   Play,
+  RefreshCw,
   Server,
   Zap,
 } from 'lucide-react';
@@ -16,6 +19,18 @@ import { CHANGELOG, DISCORD_URL, PRODUCTS, type Product } from '../data/products
 interface StatusPageProps {
   onBackHome: () => void;
   onSelectProduct: (product: Product) => void;
+}
+
+interface LiveProductRow {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  status: 'working' | 'testing' | 'update' | 'outdated';
+  version: string;
+  has_file: boolean;
+  has_image: boolean;
+  updated_at: number;
 }
 
 const INFRA_SERVICES = [
@@ -42,11 +57,83 @@ const SETUP_STEPS = [
   },
 ];
 
+function statusMeta(status: string) {
+  switch (status) {
+    case 'working':
+      return { label: 'Undetected', color: 'text-emerald-400', dot: 'bg-emerald-400', ok: true };
+    case 'testing':
+      return { label: 'Testing', color: 'text-amber-300', dot: 'bg-amber-400', ok: true };
+    case 'update':
+      return { label: 'Updating', color: 'text-[#C4B5FD]', dot: 'bg-[#A77BFF]', ok: false };
+    case 'outdated':
+      return { label: 'Outdated', color: 'text-rose-400', dot: 'bg-rose-400', ok: false };
+    default:
+      return { label: 'Undetected', color: 'text-emerald-400', dot: 'bg-emerald-400', ok: true };
+  }
+}
+
+function relativeTime(ts: number) {
+  if (!ts) return 'Synced';
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (diff < 60) return 'Updated just now';
+  if (diff < 3600) return `Updated ${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `Updated ${Math.floor(diff / 3600)}h ago`;
+  return `Updated ${Math.floor(diff / 86400)}d ago`;
+}
+
 export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
+  const [liveRows, setLiveRows] = useState<LiveProductRow[] | null>(null);
+  const [hasLoader, setHasLoader] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/public/products')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.ok) return;
+        if (typeof data.has_loader === 'boolean') setHasLoader(data.has_loader);
+        if (data.database_ready && Array.isArray(data.products) && data.products.length > 0) {
+          setLiveRows(data.products);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const displayProducts = liveRows
+    ? liveRows.map((row) => {
+        const matched = PRODUCTS.find((p) => p.id === row.slug);
+        return {
+          key: String(row.id),
+          name: row.name,
+          banner: row.has_image ? `/media/product/${row.id}` : matched?.banner || '/images/banner-fortnite.jpg',
+          bannerPosition: matched?.bannerPosition || 'center center',
+          architecture: matched?.architecture || 'Windows 10 / 11 x64',
+          version: row.version.startsWith('v') ? row.version : `v${row.version}`,
+          status: row.status,
+          lastUpdate: relativeTime(row.updated_at),
+          catalogProduct: matched || null,
+        };
+      })
+    : PRODUCTS.map((p) => ({
+        key: p.id,
+        name: p.name,
+        banner: p.banner,
+        bannerPosition: p.bannerPosition || 'center center',
+        architecture: p.architecture,
+        version: p.version,
+        status: 'working' as const,
+        lastUpdate: p.lastUpdate,
+        catalogProduct: p,
+      }));
+
+  const workingCount = displayProducts.filter((p) => p.status === 'working' || p.status === 'testing').length;
+
   return (
     <section className="min-h-screen bg-transparent pt-28 pb-24 sm:pt-32">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Top Back Link + Page Header */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -66,7 +153,11 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
             <div>
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
                 <span className="animate-pulse-subtle h-2 w-2 rounded-full bg-emerald-400" />
-                <span>All Systems Operational</span>
+                <span>
+                  {workingCount === displayProducts.length
+                    ? 'All Systems Operational'
+                    : `${workingCount}/${displayProducts.length} Operational`}
+                </span>
               </div>
               <h1 className="font-display text-4xl font-bold tracking-[-0.035em] text-white sm:text-5xl">
                 Live Status
@@ -77,15 +168,26 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
               </p>
             </div>
 
-            <a
-              href={DISCORD_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-sheen inline-flex items-center gap-2 self-start rounded-full border border-white/[0.12] bg-white/[0.04] px-5 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-all hover:border-[#7B3FE4] hover:bg-[#7B3FE4] md:self-auto"
-            >
-              <span>Live alerts on Discord</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
+            <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+              {hasLoader && (
+                <a
+                  href="/download/loader"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-all hover:border-[#7B3FE4] hover:bg-[#7B3FE4]/20"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#A77BFF]" />
+                  <span>Download Loader</span>
+                </a>
+              )}
+              <a
+                href={DISCORD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-sheen inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.04] px-5 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-all hover:border-[#7B3FE4] hover:bg-[#7B3FE4]"
+              >
+                <span>Live alerts on Discord</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+            </div>
           </div>
         </motion.div>
 
@@ -98,56 +200,70 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
         >
           <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.02] px-6 py-3.5 font-mono text-[10px] tracking-[0.14em] text-[#7D7D85] uppercase">
             <span>Supported Titles</span>
-            <span>3 / 3 Undetected</span>
+            <span>
+              {workingCount} / {displayProducts.length} Active
+            </span>
           </div>
 
           <div className="divide-y divide-white/[0.07]">
-            {PRODUCTS.map((product) => (
-              <div
-                key={product.id}
-                onClick={() => onSelectProduct(product)}
-                className="group flex cursor-pointer flex-col justify-between gap-4 p-5 transition-colors hover:bg-[#7B3FE4]/[0.06] sm:flex-row sm:items-center sm:px-6"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-black">
-                    <img
-                      src={product.banner}
-                      alt={product.name}
-                      style={{ objectPosition: product.bannerPosition }}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
+            {displayProducts.map((item) => {
+              const st = statusMeta(item.status);
+              return (
+                <div
+                  key={item.key}
+                  onClick={() => item.catalogProduct && onSelectProduct(item.catalogProduct)}
+                  className={`group flex flex-col justify-between gap-4 p-5 transition-colors hover:bg-[#7B3FE4]/[0.06] sm:flex-row sm:items-center sm:px-6 ${
+                    item.catalogProduct ? 'cursor-pointer' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-black">
+                      <img
+                        src={item.banner}
+                        alt={item.name}
+                        style={{ objectPosition: item.bannerPosition }}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                    <div>
+                      <h2 className="font-display text-base font-bold text-white">{item.name}</h2>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#7D7D85]">
+                        {item.architecture} · {item.version}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="font-display text-base font-bold text-white">{product.name}</h2>
-                    <p className="mt-0.5 font-mono text-[11px] text-[#7D7D85]">
-                      {product.architecture} · {product.version}
-                    </p>
+
+                  <div className="flex items-center justify-between gap-6 sm:justify-end">
+                    <div className={`flex items-center gap-2 font-mono text-xs ${st.color}`}>
+                      {st.ok ? (
+                        <CheckCircle2 className="h-4 w-4" />
+                      ) : item.status === 'update' ? (
+                        <RefreshCw className="h-4 w-4" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4" />
+                      )}
+                      <span>{st.label}</span>
+                    </div>
+
+                    <span className="hidden font-mono text-xs text-[#8E8E93] md:inline">
+                      {item.lastUpdate}
+                    </span>
+
+                    {item.catalogProduct && (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-white transition-all group-hover:border-[#7B3FE4] group-hover:bg-[#7B3FE4]">
+                        <span>Plans</span>
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    )}
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between gap-6 sm:justify-end">
-                  <div className="flex items-center gap-2 font-mono text-xs text-emerald-400">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>Undetected</span>
-                  </div>
-
-                  <span className="hidden font-mono text-xs text-[#8E8E93] md:inline">
-                    {product.lastUpdate}
-                  </span>
-
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-white transition-all group-hover:border-[#7B3FE4] group-hover:bg-[#7B3FE4]">
-                    <span>Plans</span>
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </motion.div>
 
         {/* Core Services + Recent Changelog */}
         <div className="mt-8 grid gap-6 lg:grid-cols-12">
-          {/* Core Infrastructure */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -184,7 +300,6 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
             </div>
           </motion.div>
 
-          {/* Recent Updates */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}

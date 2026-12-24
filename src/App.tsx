@@ -15,26 +15,32 @@ import { ProductModal } from './components/ProductModal';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
 import type { Product } from './data/products';
 
-function resolveRouteFromPath(pathname: string): AppRoute {
-  if (pathname === '/status') return 'status';
-  if (pathname === '/dashboard') return 'dashboard';
-  return 'home';
+type PortalMode = 'login' | 'register' | 'admin' | 'reseller';
+
+function resolveRouteFromPath(pathname: string): { route: AppRoute; portalMode: PortalMode } {
+  if (pathname === '/status') return { route: 'status', portalMode: 'login' };
+  if (pathname.startsWith('/admin')) return { route: 'dashboard', portalMode: 'admin' };
+  if (pathname.startsWith('/reseller')) return { route: 'dashboard', portalMode: 'reseller' };
+  if (pathname === '/register') return { route: 'dashboard', portalMode: 'register' };
+  if (pathname === '/dashboard' || pathname === '/login') {
+    return { route: 'dashboard', portalMode: 'login' };
+  }
+  return { route: 'home', portalMode: 'login' };
 }
 
 function getTransitionLabel(route: AppRoute): string {
   if (route === 'status') return 'Loading Live Status';
-  if (route === 'dashboard') return 'Opening Dashboard';
+  if (route === 'dashboard') return 'Opening Portal';
   return 'Loading Store';
 }
 
 export default function App() {
-  const [route, setRoute] = useState<AppRoute>(() =>
-    resolveRouteFromPath(window.location.pathname)
-  );
+  const initial = resolveRouteFromPath(window.location.pathname);
+  const [route, setRoute] = useState<AppRoute>(initial.route);
+  const [portalMode, setPortalMode] = useState<PortalMode>(initial.portalMode);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
 
-  // Initial boot splash + page route transition loader state
   const [loader, setLoader] = useState<{
     visible: boolean;
     mode: 'boot' | 'transition';
@@ -54,7 +60,6 @@ export default function App() {
     timersRef.current = [];
   };
 
-  // Initial site load splash (~950ms)
   useEffect(() => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const duration = prefersReduced ? 150 : 950;
@@ -67,7 +72,9 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setRoute(resolveRouteFromPath(window.location.pathname));
+      const resolved = resolveRouteFromPath(window.location.pathname);
+      setRoute(resolved.route);
+      setPortalMode(resolved.portalMode);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -77,7 +84,6 @@ export default function App() {
     const path = next === 'home' ? '/' : `/${next}`;
     const url = hash ? `${path}${hash}` : path;
 
-    // Same-page anchor scroll on Home needs no full-screen transition loader
     if (next === route && next === 'home') {
       if (window.location.hash !== (hash ?? '')) {
         window.history.pushState({}, '', url);
@@ -100,10 +106,10 @@ export default function App() {
       label: getTransitionLabel(next),
     });
 
-    // Swap page right after the dark transition veil covers the viewport
     const swapId = window.setTimeout(() => {
       window.history.pushState({}, '', url);
       setRoute(next);
+      if (next === 'dashboard') setPortalMode('login');
       window.scrollTo({ top: 0, behavior: 'auto' });
 
       if (next === 'home' && hash) {
@@ -114,7 +120,6 @@ export default function App() {
       }
     }, 220);
 
-    // Reveal the new page cleanly
     const hideId = window.setTimeout(() => {
       setLoader((prev) => ({ ...prev, visible: false }));
     }, 500);
@@ -131,7 +136,7 @@ export default function App() {
 
         {route === 'dashboard' && (
           <main className="relative z-10">
-            <KetamineDashboard fullScreen onSelectProduct={setSelectedProduct} />
+            <KetamineDashboard initialAuthMode={portalMode} />
           </main>
         )}
 
