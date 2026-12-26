@@ -143,7 +143,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
           <button
             type="button"
             onClick={onBackHome}
-            className="mb-6 inline-flex items-center gap-2 font-mono text-xs text-[#8E8E93] transition-colors hover:text-white"
+            className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-[#8E8E93] transition-colors hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to store</span>
@@ -151,7 +151,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
 
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div>
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
                 <span className="animate-pulse-subtle h-2 w-2 rounded-full bg-emerald-400" />
                 <span>
                   {workingCount === displayProducts.length
@@ -198,7 +198,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
           transition={{ duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
           className="rim-top overflow-hidden rounded-2xl border border-white/[0.08] bg-[#08070F]/85 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-xl"
         >
-          <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.02] px-6 py-3.5 font-mono text-[10px] tracking-[0.14em] text-[#7D7D85] uppercase">
+          <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.02] px-6 py-3.5 text-[11px] font-semibold tracking-[0.14em] text-[#7D7D85] uppercase">
             <span>Supported Titles</span>
             <span>
               {workingCount} / {displayProducts.length} Active
@@ -227,14 +227,14 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
                     </div>
                     <div>
                       <h2 className="font-display text-base font-bold text-white">{item.name}</h2>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#7D7D85]">
+                      <p className="mt-0.5 text-xs font-medium text-[#7D7D85]">
                         {item.architecture} · {item.version}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-6 sm:justify-end">
-                    <div className={`flex items-center gap-2 font-mono text-xs ${st.color}`}>
+                    <div className={`flex items-center gap-2 text-xs font-semibold ${st.color}`}>
                       {st.ok ? (
                         <CheckCircle2 className="h-4 w-4" />
                       ) : item.status === 'update' ? (
@@ -245,7 +245,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
                       <span>{st.label}</span>
                     </div>
 
-                    <span className="hidden font-mono text-xs text-[#8E8E93] md:inline">
+                    <span className="hidden text-xs font-medium text-[#8E8E93] md:inline">
                       {item.lastUpdate}
                     </span>
 
@@ -270,7 +270,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
             transition={{ duration: 0.6, delay: 0.14 }}
             className="rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-6 backdrop-blur-xl lg:col-span-5"
           >
-            <p className="font-mono text-[10px] tracking-[0.16em] text-[#A77BFF] uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#A77BFF] uppercase">
               Infrastructure
             </p>
             <h2 className="mt-1.5 font-display text-lg font-bold text-white">Core Services</h2>
@@ -290,7 +290,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
                         <p className="text-[11px] text-[#7D7D85]">{svc.detail}</p>
                       </div>
                     </div>
-                    <span className="flex items-center gap-1.5 font-mono text-[10px] text-emerald-400">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                       ONLINE
                     </span>
@@ -306,7 +306,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-6 backdrop-blur-xl lg:col-span-7"
           >
-            <p className="font-mono text-[10px] tracking-[0.16em] text-[#A77BFF] uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#A77BFF] uppercase">
               Release Feed
             </p>
             <h2 className="mt-1.5 font-display text-lg font-bold text-white">Recent Updates</h2>
@@ -317,7 +317,7 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
                   key={entry.id}
                   className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4"
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px]">
+                  <div className="flex items-center justify-between text-xs font-medium">
                     <span className="font-semibold text-[#D6C2FF]">
                       {entry.game} · {entry.version}
                     </span>

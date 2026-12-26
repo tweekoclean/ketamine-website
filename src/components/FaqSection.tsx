@@ -18,7 +18,7 @@ export function FaqSection() {
             className="lg:col-span-5"
           >
             <div className="lg:sticky lg:top-24">
-              <p className="font-mono text-[11px] tracking-[0.18em] text-[#A77BFF] uppercase">
+              <p className="text-[11px] font-semibold tracking-[0.18em] text-[#A77BFF] uppercase">
                 Frequently Asked Questions
               </p>
               <h2 className="mt-3 font-display text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">

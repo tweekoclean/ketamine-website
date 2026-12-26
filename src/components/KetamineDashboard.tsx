@@ -504,7 +504,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="font-mono text-[10px] opacity-70 hover:opacity-100"
+              className="text-[11px] font-semibold tracking-[0.06em] opacity-70 hover:opacity-100"
             >
               DISMISS
             </button>
@@ -576,7 +576,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
 
               <form onSubmit={handleAuthSubmit} className="space-y-4">
                 <div>
-                  <label className="mb-1.5 block font-mono text-[10px] tracking-[0.14em] text-[#8E8E93] uppercase">
+                  <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-[#8E8E93] uppercase">
                     Username
                   </label>
                   <input
@@ -590,7 +590,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block font-mono text-[10px] tracking-[0.14em] text-[#8E8E93] uppercase">
+                  <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-[#8E8E93] uppercase">
                     Password
                   </label>
                   <input
@@ -605,7 +605,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
 
                 {authMode === 'register' && (
                   <div>
-                    <label className="mb-1.5 block font-mono text-[10px] tracking-[0.14em] text-[#8E8E93] uppercase">
+                    <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-[#8E8E93] uppercase">
                       License Key
                     </label>
                     <input
@@ -654,7 +654,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               <div className="flex items-center gap-4">
                 <KetamineLogo size={42} />
                 <div>
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-[#A77BFF] uppercase">
+                  <p className="text-[11px] font-semibold tracking-[0.14em] text-[#A77BFF] uppercase">
                     Client Dashboard
                   </p>
                   <h1 className="font-display text-2xl font-bold text-white">
@@ -715,12 +715,12 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="font-display text-lg font-bold text-white">{p.name}</h2>
-                      <p className="font-mono text-[11px] text-[#7D7D85]">
+                      <p className="text-xs font-medium text-[#7D7D85]">
                         v{p.version} · {p.status.toUpperCase()}
                       </p>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-1 font-mono text-[10px] ${
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                         p.key_status === 'active'
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : 'bg-rose-500/15 text-rose-300'
@@ -760,7 +760,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
           <div className="space-y-6">
             <div className="rim-top flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-6 backdrop-blur-xl">
               <div>
-                <p className="font-mono text-[10px] tracking-[0.16em] text-[#A77BFF] uppercase">
+                <p className="text-[11px] font-semibold tracking-[0.14em] text-[#A77BFF] uppercase">
                   Reseller Panel · {resellerMe?.product_name}
                 </p>
                 <h1 className="font-display text-2xl font-bold text-white">
@@ -822,7 +822,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             {generatedKeys.length > 0 && (
               <div className="rounded-2xl border border-[#7B3FE4]/40 bg-[#100C1E]/90 p-5">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#D6C2FF]">Generated Keys</span>
+                  <span className="text-xs font-semibold text-[#D6C2FF]">Generated Keys</span>
                   <button
                     type="button"
                     onClick={() => copyText(generatedKeys.join('\n'), 'gen-keys')}
@@ -841,7 +841,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             {/* Reseller Keys Table */}
             <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#08070F]/85 backdrop-blur-xl">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/[0.07] font-mono text-[10px] text-[#7D7D85] uppercase">
+                <thead className="border-b border-white/[0.07] text-[11px] font-semibold text-[#7D7D85] uppercase">
                   <tr>
                     <th className="px-4 py-3">Key</th>
                     <th className="px-4 py-3">Owner</th>
@@ -854,7 +854,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     <tr key={k.id} className="hover:bg-white/[0.02]">
                       <td className="px-4 py-3 font-mono text-[#D6C2FF]">{k.key}</td>
                       <td className="px-4 py-3 text-[#A1A1AA]">{k.owner || 'Unclaimed'}</td>
-                      <td className="px-4 py-3 font-mono text-[#D1D1D6]">{k.label}</td>
+                      <td className="px-4 py-3 font-medium tabular-nums text-[#D1D1D6]">{k.label}</td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
                           <button
@@ -896,7 +896,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               <div className="flex items-center gap-4">
                 <KetamineLogo size={40} />
                 <div>
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-[#A77BFF] uppercase">
+                  <p className="text-[11px] font-semibold tracking-[0.14em] text-[#A77BFF] uppercase">
                     Ketamine Admin Panel · https://ketamine.win
                   </p>
                   <h1 className="font-display text-2xl font-bold text-white">
@@ -937,7 +937,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   key={kpi.label}
                   className="rounded-xl border border-white/[0.08] bg-[#08070F]/80 p-4 backdrop-blur-xl"
                 >
-                  <p className="font-mono text-[10px] text-[#7D7D85] uppercase">{kpi.label}</p>
+                  <p className="text-[11px] font-semibold tracking-[0.08em] text-[#7D7D85] uppercase">{kpi.label}</p>
                   <p className="mt-1 font-display text-2xl font-bold text-white">{kpi.value}</p>
                 </div>
               ))}
@@ -1021,10 +1021,10 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         <div>
                           <div className="flex items-center gap-2.5">
                             <h3 className="font-display text-base font-bold text-white">{p.name}</h3>
-                            <span className="font-mono text-[11px] text-[#A77BFF]">/{p.slug}</span>
-                            <span className="font-mono text-[11px] text-[#7D7D85]">v{p.version}</span>
+                            <span className="text-xs font-medium text-[#A77BFF]">/{p.slug}</span>
+                            <span className="text-xs font-medium text-[#7D7D85]">v{p.version}</span>
                           </div>
-                          <p className="mt-1 font-mono text-[11px] text-[#8E8E93]">
+                          <p className="mt-1 text-xs text-[#8E8E93]">
                             {p.file_name
                               ? `Encrypted build: ${p.file_name} (${Math.round((p.file_size || 0) / 1024)} KB)`
                               : 'No DLL build uploaded yet'}
@@ -1036,7 +1036,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         <select
                           value={p.status}
                           onChange={(e) => handleStatusChange(p.id, e.target.value)}
-                          className="rounded-lg border border-white/[0.12] bg-black/70 px-3 py-1.5 font-mono text-xs text-white"
+                          className="rounded-lg border border-white/[0.12] bg-black/70 px-3 py-1.5 text-xs font-medium text-white"
                         >
                           <option value="working">working (Undetected)</option>
                           <option value="testing">testing</option>
@@ -1146,7 +1146,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                 {generatedKeys.length > 0 && (
                   <div className="rounded-2xl border border-[#7B3FE4]/40 bg-[#100C1E]/90 p-5">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-mono text-xs text-[#D6C2FF]">Generated Keys</span>
+                      <span className="text-xs font-semibold text-[#D6C2FF]">Generated Keys</span>
                       <button
                         type="button"
                         onClick={() => copyText(generatedKeys.join('\n'), 'admin-gen')}
@@ -1185,7 +1185,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
 
                 <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#08070F]/85 backdrop-blur-xl">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-white/[0.07] font-mono text-[10px] text-[#7D7D85] uppercase">
+                    <thead className="border-b border-white/[0.07] text-[11px] font-semibold text-[#7D7D85] uppercase">
                       <tr>
                         <th className="px-4 py-3">Key</th>
                         <th className="px-4 py-3">Product</th>
@@ -1204,7 +1204,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                               {k.extras?.map((ex) => (
                                 <span
                                   key={ex.id}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#7B3FE4]/40 bg-[#7B3FE4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#E5DAFF]"
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#7B3FE4]/40 bg-[#7B3FE4]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#E5DAFF]"
                                 >
                                   <span>+{ex.name}</span>
                                   <button
@@ -1237,7 +1237,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                                     }
                                     e.target.value = '';
                                   }}
-                                  className="rounded border border-white/[0.1] bg-black/60 px-1.5 py-0.5 font-mono text-[10px] text-[#A77BFF]"
+                                  className="rounded border border-white/[0.1] bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-[#A77BFF]"
                                 >
                                   <option value="">+ product</option>
                                   {adminProducts
@@ -1259,7 +1259,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                             {k.owner || 'Unclaimed'}
                             {k.hwid ? ` · ${k.hwid.slice(0, 10)}…` : ''}
                           </td>
-                          <td className="px-4 py-3 font-mono text-[#D1D1D6]">{k.label}</td>
+                          <td className="px-4 py-3 font-medium tabular-nums text-[#D1D1D6]">{k.label}</td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex flex-wrap justify-end gap-1">
                               <button
@@ -1273,7 +1273,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                               <button
                                 type="button"
                                 onClick={() => handleKeyAction('admin', k.id, 'reset')}
-                                className="rounded border border-white/[0.1] px-2 py-1 font-mono text-[10px] hover:border-[#7B3FE4]"
+                                className="rounded border border-white/[0.1] px-2 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
                                 title="Full reset (unbind user, HWID & timer)"
                               >
                                 Reset
@@ -1281,7 +1281,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                               <button
                                 type="button"
                                 onClick={() => handleKeyAction('admin', k.id, 'extend', { days: 7 })}
-                                className="rounded border border-white/[0.1] px-2 py-1 font-mono text-[10px] hover:border-[#7B3FE4]"
+                                className="rounded border border-white/[0.1] px-2 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
                               >
                                 +7d
                               </button>
@@ -1367,9 +1367,9 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     >
                       <div>
                         <p className="font-display text-sm font-bold text-white">{r.username}</p>
-                        <p className="font-mono text-[11px] text-[#8E8E93]">{r.product_name}</p>
+                        <p className="text-xs text-[#8E8E93]">{r.product_name}</p>
                       </div>
-                      <span className="rounded-full bg-[#7B3FE4]/20 px-3 py-1 font-mono text-[11px] text-[#D6C2FF]">
+                      <span className="rounded-full bg-[#7B3FE4]/20 px-3 py-1 text-xs font-semibold text-[#D6C2FF]">
                         {r.credits === -1 ? 'Unlimited' : `${r.credits} credits`}
                       </span>
                     </div>
@@ -1396,11 +1396,11 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       >
                         <div>
                           <p className="font-semibold text-white">{u.username}</p>
-                          <p className="font-mono text-[10px] text-[#7D7D85]">
+                          <p className="text-[11px] text-[#7D7D85]">
                             {u.last_ip || '—'} · {fmtDate(u.created_at)}
                           </p>
                         </div>
-                        <span className="font-mono text-[11px] text-[#C4B5FD]">
+                        <span className="text-xs font-semibold text-[#C4B5FD]">
                           {u.keys} key(s)
                         </span>
                       </div>
@@ -1459,7 +1459,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     <div>
                       <div className="flex items-center gap-2 text-[#A77BFF]">
                         <ShieldCheck className="h-4 w-4" />
-                        <span className="font-mono text-[10px] tracking-[0.16em] uppercase">
+                        <span className="text-[11px] font-semibold tracking-[0.14em] uppercase">
                           ECDSA P-256 Server Signing Key
                         </span>
                       </div>

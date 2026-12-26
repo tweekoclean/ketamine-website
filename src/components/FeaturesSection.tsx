@@ -64,7 +64,7 @@ export function FeaturesSection() {
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           className="mb-16 max-w-2xl"
         >
-          <p className="font-mono text-[11px] tracking-[0.18em] text-[#A77BFF] uppercase">
+          <p className="text-[11px] font-semibold tracking-[0.18em] text-[#A77BFF] uppercase">
             Why Ketamine
           </p>
           <h2 className="mt-3 font-display text-3xl font-bold tracking-[-0.03em] text-white sm:text-5xl">
@@ -85,7 +85,7 @@ export function FeaturesSection() {
                 className="group border-b border-white/[0.08] py-8 pr-6 transition-colors hover:bg-white/[0.015] md:px-6 lg:border-r lg:border-b-0 lg:last:border-r-0"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] text-[#5E5E66]">{feature.number}</span>
+                  <span className="text-xs font-semibold tabular-nums text-[#5E5E66]">{feature.number}</span>
                   <Icon className="h-4 w-4 text-[#8E8E93] transition-colors duration-200 group-hover:text-[#A77BFF]" />
                 </div>
 

@@ -215,7 +215,7 @@ export function AppleScrollStage() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.75, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-3.5 font-mono text-sm font-medium tracking-[0.22em] text-[#A77BFF] uppercase"
+              className="mt-3.5 font-display text-sm font-semibold tracking-[0.22em] text-[#A77BFF] uppercase"
             >
               Undetected. Unmatched. Ketamine.
             </motion.p>
@@ -277,7 +277,7 @@ export function AppleScrollStage() {
                 {/* Floating Callout Chip for Chapter 1 (positioned cleanly ABOVE main panel) */}
                 <motion.div
                   style={{ opacity: ch1Opacity, y: ch1FloatChipY }}
-                  className="pointer-events-none absolute -top-12 left-2 z-30 flex items-center gap-2 rounded-full border border-[#A77BFF]/35 bg-[#090812]/90 px-3.5 py-1.5 font-mono text-[10px] text-[#E5DAFF] shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-xl"
+                  className="pointer-events-none absolute -top-12 left-2 z-30 flex items-center gap-2 rounded-full border border-[#A77BFF]/35 bg-[#090812]/90 px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.06em] text-[#E5DAFF] shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-xl"
                 >
                   <Layers className="h-3 w-3 text-[#A77BFF]" />
                   <span>VISUALS TAB · ACTIVE</span>
@@ -286,7 +286,7 @@ export function AppleScrollStage() {
                 {/* Floating Callout Chip for Chapter 1 (cleanly BELOW main panel) */}
                 <motion.div
                   style={{ opacity: ch1Opacity, y: ch1FloatChipY }}
-                  className="pointer-events-none absolute -bottom-12 left-[28%] z-30 flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#090812]/90 px-3.5 py-1.5 font-mono text-[10px] text-[#CFCBE0] shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-xl"
+                  className="pointer-events-none absolute -bottom-12 left-[28%] z-30 flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#090812]/90 px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.06em] text-[#CFCBE0] shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-xl"
                 >
                   <Sparkles className="h-3 w-3 text-[#A77BFF]" />
                   <span>INSTANT COLOR PRESETS · OPTIMIZED</span>
@@ -295,7 +295,7 @@ export function AppleScrollStage() {
                 {/* Floating Callout Chip for Chapter 2 (positioned cleanly ABOVE ESP Preview) */}
                 <motion.div
                   style={{ opacity: ch2Opacity, y: ch2FloatChipY }}
-                  className="pointer-events-none absolute -top-14 right-0 z-30 flex items-center gap-2 rounded-full border border-[#A77BFF]/50 bg-[#0D0A1A]/95 px-3.5 py-1.5 font-mono text-[10px] text-[#EFE8FF] shadow-[0_12px_32px_rgba(123,63,228,0.35)] backdrop-blur-xl"
+                  className="pointer-events-none absolute -top-14 right-0 z-30 flex items-center gap-2 rounded-full border border-[#A77BFF]/50 bg-[#0D0A1A]/95 px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.06em] text-[#EFE8FF] shadow-[0_12px_32px_rgba(123,63,228,0.35)] backdrop-blur-xl"
                 >
                   <Crosshair className="h-3 w-3 text-[#A77BFF]" />
                   <span>LIVE ESP · TARGET 42M</span>
@@ -397,7 +397,7 @@ export function AppleScrollStage() {
             style={{ opacity: ch1Opacity, y: ch1Y }}
             className="pointer-events-none absolute top-1/2 left-8 z-20 max-w-sm -translate-y-1/2 xl:left-16"
           >
-            <p className="font-mono text-[11px] tracking-[0.18em] text-[#A77BFF] uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#A77BFF] uppercase">
               01 — In-Game Interface
             </p>
             <h2 className="mt-3 font-display text-4xl leading-[1.08] font-bold tracking-[-0.03em] text-white">
@@ -427,7 +427,7 @@ export function AppleScrollStage() {
             style={{ opacity: ch2Opacity, y: ch2Y }}
             className="pointer-events-none absolute top-1/2 right-8 z-20 max-w-sm -translate-y-1/2 xl:right-16"
           >
-            <p className="font-mono text-[11px] tracking-[0.18em] text-[#A77BFF] uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#A77BFF] uppercase">
               02 — Live Visual Preview
             </p>
             <h2 className="mt-3 font-display text-4xl leading-[1.08] font-bold tracking-[-0.03em] text-white">
@@ -438,7 +438,7 @@ export function AppleScrollStage() {
               snaplines, and distance markers before you even queue.
             </p>
 
-            <div className="mt-6 space-y-2 border-t border-white/[0.08] pt-5 font-mono text-xs text-[#D1D1D6]">
+            <div className="mt-6 space-y-2 border-t border-white/[0.08] pt-5 text-xs font-medium text-[#D1D1D6]">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#7B3FE4]" />
@@ -537,7 +537,7 @@ export function AppleScrollStage() {
           <h1 className="font-display text-4xl leading-[1.06] font-bold tracking-[-0.035em] text-[#F5F5F7] sm:text-5xl">
             Dominate every lobby.
           </h1>
-          <p className="mt-3 font-mono text-xs font-medium tracking-[0.2em] text-[#A77BFF] uppercase sm:text-sm">
+          <p className="mt-3 font-display text-xs font-semibold tracking-[0.2em] text-[#A77BFF] uppercase sm:text-sm">
             Undetected. Unmatched. Ketamine.
           </p>
           <p className="mx-auto mt-3.5 max-w-md text-sm leading-relaxed text-[#8E8E93] sm:text-base">

@@ -81,7 +81,7 @@ export function PageLoader({ visible, mode, label }: PageLoaderProps) {
             </div>
 
             {label && (
-              <span className="mt-3 font-mono text-[10px] tracking-[0.22em] text-[#8E8E93] uppercase">
+              <span className="mt-3 text-[11px] font-semibold tracking-[0.2em] text-[#8E8E93] uppercase">
                 {label}
               </span>
             )}

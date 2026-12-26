@@ -90,7 +90,7 @@ export function LegalModal({ doc, onClose }: LegalModalProps) {
             <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] pb-4">
               <div>
                 <h3 className="font-display text-xl font-bold text-white">{content.title}</h3>
-                <p className="mt-1 font-mono text-[11px] text-[#7D7D85]">{content.updated}</p>
+                <p className="mt-1 text-xs font-medium text-[#7D7D85]">{content.updated}</p>
               </div>
               <button
                 type="button"

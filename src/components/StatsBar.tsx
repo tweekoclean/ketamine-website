@@ -70,7 +70,7 @@ export function StatsBar() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-[#100D1D] text-[#B688FF] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all duration-300 group-hover:border-[#A77BFF]/45 group-hover:bg-[#7B3FE4]/20 group-hover:text-white group-hover:shadow-[0_0_20px_rgba(123,63,228,0.35)]">
                         <Icon className="h-4 w-4" />
                       </div>
-                      <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-2.5 py-1 font-mono text-[9px] tracking-[0.14em] text-[#8E8E93] transition-colors group-hover:border-[#A77BFF]/30 group-hover:text-[#D6C2FF]">
+                      <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] text-[#8E8E93] transition-colors group-hover:border-[#A77BFF]/30 group-hover:text-[#D6C2FF]">
                         {pillar.tag}
                       </span>
                     </div>

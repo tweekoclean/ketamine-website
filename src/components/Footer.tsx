@@ -27,7 +27,7 @@ export function Footer({ onNavigate, onSelectProduct, onOpenLegal }: FooterProps
               href={DISCORD_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-6 inline-flex items-center gap-1.5 font-mono text-xs text-[#A77BFF] transition-colors hover:text-white"
+              className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[#A77BFF] transition-colors hover:text-white"
             >
               <span>Discord</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -35,7 +35,7 @@ export function Footer({ onNavigate, onSelectProduct, onOpenLegal }: FooterProps
           </div>
 
           <div className="md:col-span-2">
-            <h3 className="font-mono text-[10px] tracking-[0.16em] text-[#63636B] uppercase">
+            <h3 className="text-[11px] font-semibold tracking-[0.14em] text-[#63636B] uppercase">
               Navigation
             </h3>
             <ul className="mt-4 space-y-3 text-sm text-[#8E8E93]">
@@ -88,7 +88,7 @@ export function Footer({ onNavigate, onSelectProduct, onOpenLegal }: FooterProps
           </div>
 
           <div className="md:col-span-3">
-            <h3 className="font-mono text-[10px] tracking-[0.16em] text-[#63636B] uppercase">
+            <h3 className="text-[11px] font-semibold tracking-[0.14em] text-[#63636B] uppercase">
               Products
             </h3>
             <ul className="mt-4 space-y-3 text-sm text-[#8E8E93]">
@@ -108,7 +108,7 @@ export function Footer({ onNavigate, onSelectProduct, onOpenLegal }: FooterProps
           </div>
 
           <div className="md:col-span-2">
-            <h3 className="font-mono text-[10px] tracking-[0.16em] text-[#63636B] uppercase">
+            <h3 className="text-[11px] font-semibold tracking-[0.14em] text-[#63636B] uppercase">
               Legal
             </h3>
             <ul className="mt-4 space-y-3 text-sm text-[#8E8E93]">
@@ -150,7 +150,7 @@ export function Footer({ onNavigate, onSelectProduct, onOpenLegal }: FooterProps
           <button
             type="button"
             onClick={() => onNavigate('status')}
-            className="flex items-center gap-2 font-mono text-[11px] text-[#8E8E93] transition-colors hover:text-white"
+            className="flex items-center gap-2 text-xs font-medium text-[#8E8E93] transition-colors hover:text-white"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             All modules operational

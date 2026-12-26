@@ -82,7 +82,7 @@ function ProductCard({
 
         {/* Top-left Undetected Pill */}
         <div className="absolute top-3.5 left-3.5 z-20">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#07060D]/80 px-3 py-1 font-mono text-[10px] font-medium text-emerald-400 backdrop-blur-md">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#07060D]/80 px-3 py-1 text-[11px] font-semibold text-emerald-400 backdrop-blur-md">
             <span className="animate-pulse-subtle h-1.5 w-1.5 rounded-full bg-emerald-400" />
             {product.statusLabel}
           </span>
@@ -114,7 +114,7 @@ function ProductCard({
                 <h3 className="truncate font-display text-base font-bold text-white">
                   {product.shortName} Cheat
                 </h3>
-                <span className="shrink-0 rounded-full border border-white/[0.12] bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] font-medium text-[#E5DAFF]">
+                <span className="shrink-0 rounded-full border border-white/[0.12] bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#E5DAFF]">
                   from {product.plans[0].price}
                 </span>
               </div>
@@ -153,7 +153,7 @@ export function ProductsSection({ onSelectProduct }: ProductsSectionProps) {
           className="mb-12 flex flex-col justify-between gap-4 md:flex-row md:items-end"
         >
           <div>
-            <p className="font-mono text-[11px] tracking-[0.18em] text-[#A77BFF] uppercase">
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#A77BFF] uppercase">
               Catalog
             </p>
             <h2 className="mt-2.5 font-display text-3xl font-bold tracking-[-0.03em] text-white sm:text-5xl">

@@ -210,7 +210,7 @@ export function ProductDetailPage({
             {/* 3-Column Quick Spec Bar */}
             <div className="grid grid-cols-1 divide-y divide-white/[0.07] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#08070F]/85 backdrop-blur-xl sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <div className="px-5 py-4">
-                <p className="font-mono text-[10px] tracking-[0.14em] text-[#6E6E77] uppercase">
+                <p className="text-[10px] font-semibold tracking-[0.14em] text-[#6E6E77] uppercase">
                   Operating System
                 </p>
                 <p className="mt-1.5 text-xs font-semibold text-white sm:text-[13px]">
@@ -218,7 +218,7 @@ export function ProductDetailPage({
                 </p>
               </div>
               <div className="px-5 py-4">
-                <p className="font-mono text-[10px] tracking-[0.14em] text-[#6E6E77] uppercase">
+                <p className="text-[10px] font-semibold tracking-[0.14em] text-[#6E6E77] uppercase">
                   Processors
                 </p>
                 <p className="mt-1.5 text-xs font-semibold text-white sm:text-[13px]">
@@ -226,7 +226,7 @@ export function ProductDetailPage({
                 </p>
               </div>
               <div className="px-5 py-4">
-                <p className="font-mono text-[10px] tracking-[0.14em] text-[#6E6E77] uppercase">
+                <p className="text-[10px] font-semibold tracking-[0.14em] text-[#6E6E77] uppercase">
                   Anti-Cheat
                 </p>
                 <p className="mt-1.5 text-xs font-semibold text-white sm:text-[13px]">
@@ -250,7 +250,7 @@ export function ProductDetailPage({
                 <span className="rounded-full border border-white/[0.1] bg-white/[0.05] px-3 py-1 text-xs font-medium text-[#E5E5EA]">
                   {product.shortName}
                 </span>
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-400">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                   <span className="animate-pulse-subtle h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   {product.statusLabel}
                 </span>
@@ -266,7 +266,7 @@ export function ProductDetailPage({
               {/* Plan Selector Header */}
               <div className="mt-6 mb-3 flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#E5E5EA]">Choose a plan</span>
-                <span className="font-mono text-[11px] text-[#7D7D85]">Prices in USD</span>
+                <span className="text-[11px] font-medium text-[#7D7D85]">Prices in USD</span>
               </div>
 
               {/* 2x2 Radio Plan Cards */}
@@ -299,7 +299,7 @@ export function ProductDetailPage({
 
                       <p className="mt-2 font-display text-lg font-bold text-white">{plan.price}</p>
                       <p className="mt-0.5 text-[11px] text-[#8E8E93]">{plan.perDay}</p>
-                      <p className="mt-2 font-mono text-[10px] text-[#6E6E77]">Instant key</p>
+                      <p className="mt-2 text-[11px] font-medium text-[#6E6E77]">Instant key</p>
                     </button>
                   );
                 })}
@@ -316,7 +316,7 @@ export function ProductDetailPage({
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="w-10 text-center font-mono text-sm font-semibold text-white">
+                  <span className="w-10 text-center text-sm font-semibold tabular-nums text-white">
                     {quantity}
                   </span>
                   <button
@@ -494,7 +494,7 @@ export function ProductDetailPage({
                           {group.category}
                         </h3>
                       </div>
-                      <span className="font-mono text-xs text-[#7D7D85]">
+                      <span className="text-xs font-semibold tabular-nums text-[#7D7D85]">
                         {group.items.length}
                       </span>
                     </div>
@@ -617,8 +617,8 @@ export function ProductDetailPage({
                     <p className="font-display text-sm font-bold text-white">
                       {other.shortName} Cheat
                     </p>
-                    <p className="mt-0.5 font-mono text-xs text-[#8E8E93]">
-                      From <span className="text-[#D6C2FF]">{other.plans[0].price}</span>
+                    <p className="mt-0.5 text-xs font-medium tabular-nums text-[#8E8E93]">
+                      From <span className="font-semibold text-[#D6C2FF]">{other.plans[0].price}</span>
                     </p>
                   </div>
                 </div>
@@ -653,7 +653,7 @@ export function ProductDetailPage({
                 <p className="mt-1.5 text-xs leading-relaxed text-[#8E8E93]">
                   Every supported title monitored and updated continuously.
                 </p>
-                <span className="mt-4 inline-flex items-center gap-1 font-mono text-[11px] text-[#A77BFF] group-hover:text-white">
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#A77BFF] group-hover:text-white">
                   Live status <ArrowUpRight className="h-3 w-3" />
                 </span>
               </button>
@@ -670,7 +670,7 @@ export function ProductDetailPage({
                 <p className="mt-1.5 text-xs leading-relaxed text-[#8E8E93]">
                   Manage active keys, redeem licenses, and download KetamineLoader.exe.
                 </p>
-                <span className="mt-4 inline-flex items-center gap-1 font-mono text-[11px] text-[#A77BFF] group-hover:text-white">
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#A77BFF] group-hover:text-white">
                   Open Dashboard <ArrowUpRight className="h-3 w-3" />
                 </span>
               </button>
@@ -688,7 +688,7 @@ export function ProductDetailPage({
                 <p className="mt-1.5 text-xs leading-relaxed text-[#8E8E93]">
                   Open a ticket in Discord anytime for setup help or license questions.
                 </p>
-                <span className="mt-4 inline-flex items-center gap-1 font-mono text-[11px] text-[#A77BFF] group-hover:text-white">
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#A77BFF] group-hover:text-white">
                   Discord <ArrowUpRight className="h-3 w-3" />
                 </span>
               </a>

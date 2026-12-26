@@ -97,7 +97,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               </button>
             </nav>
           ) : (
-            <div className="hidden items-center gap-2 font-mono text-[11px] text-[#8E8E93] md:flex">
+            <div className="hidden items-center gap-2 text-xs font-medium tracking-[0.04em] text-[#8E8E93] md:flex">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               <span>KETAMINE OS • CLIENT PORTAL v5.8</span>
             </div>
