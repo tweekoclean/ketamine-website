@@ -35,7 +35,6 @@ import {
   UserPlus,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import { DISCORD_URL } from '../data/products';
 import { KetamineLogo } from './KetamineLogo';
@@ -561,305 +560,201 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
   }
 
   // ========================================================================= //
-  // AUTH PORTAL — LOGIN & REGISTER ONLY (ROLE AUTO-DETECTED ON LOGIN)         //
+  // AUTH PORTAL — COMPACT MINIMALIST LOGIN & REGISTER                         //
   // ========================================================================= //
   if (!session) {
     return (
-      <section className="relative flex min-h-screen items-center justify-center bg-transparent px-4 pt-24 pb-16 sm:px-6 lg:px-8">
+      <section className="relative flex min-h-screen items-center justify-center bg-transparent px-4 pt-20 pb-12">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="relative w-full max-w-[980px]"
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="relative w-full max-w-[400px]"
         >
-          {/* Ambient violet halo behind the auth shell */}
+          {/* Subtle violet studio halo */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-6 rounded-[40px] bg-[radial-gradient(ellipse_at_50%_0%,rgba(123,63,228,0.22)_0%,transparent_65%)] blur-2xl"
+            className="pointer-events-none absolute -top-12 left-1/2 h-40 w-64 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(123,63,228,0.26)_0%,transparent_70%)] blur-2xl"
           />
 
-          <div className="rim-top relative grid overflow-hidden rounded-3xl border border-white/[0.09] bg-[#08070F]/88 shadow-[0_40px_120px_rgba(0,0,0,0.88)] backdrop-blur-2xl lg:grid-cols-12">
-            {/* LEFT COLUMN: Editorial Brand Showcase */}
-            <div className="relative hidden flex-col justify-between overflow-hidden border-r border-white/[0.07] bg-gradient-to-br from-[#120C24]/90 via-[#090812]/90 to-[#06050B]/95 p-9 lg:col-span-5 lg:flex">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(123,63,228,0.38)_0%,transparent_70%)] blur-2xl"
-              />
-              <div
-                aria-hidden="true"
-                className="studio-hex-mesh pointer-events-none absolute inset-0 opacity-35 [mask-image:radial-gradient(circle_at_30%_20%,#000_10%,transparent_75%)]"
-              />
-
-              <div className="relative z-10">
-                <div className="mb-7 inline-flex">
-                  <KetamineLogo size={64} floating />
-                </div>
-
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-[#A77BFF] uppercase">
-                  Undetected. Unmatched. Ketamine.
-                </p>
-                <h1 className="mt-2.5 font-display text-3xl leading-[1.12] font-bold tracking-[-0.03em] text-white">
-                  Your private access hub.
-                </h1>
-                <p className="mt-3 text-sm leading-relaxed text-[#9898A6]">
-                  Sign in once — your member tools and any assigned staff or reseller permissions
-                  unlock automatically.
-                </p>
-
-                <div className="mt-8 space-y-3">
-                  {[
-                    {
-                      icon: Download,
-                      title: 'Instant Loader Access',
-                      desc: 'Download KetamineLoader.exe and sync builds directly.',
-                    },
-                    {
-                      icon: ShieldCheck,
-                      title: 'Role-Based Workspace',
-                      desc: 'Member dashboard plus Admin or Reseller panels by role.',
-                    },
-                    {
-                      icon: Zap,
-                      title: 'HWID-Bound Licensing',
-                      desc: 'Encrypted cloud delivery with automatic activation.',
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.title}
-                      className="flex items-start gap-3.5 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3.5 backdrop-blur-md"
-                    >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A77BFF]/25 bg-[#7B3FE4]/15 text-[#C4B5FD]">
-                        <item.icon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold text-white">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-[#8E8E9A]">
-                          {item.desc}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="relative z-10 mt-8 flex items-center justify-between border-t border-white/[0.07] pt-5 text-xs text-[#8E8E9A]">
-                <span className="inline-flex items-center gap-2 font-medium text-emerald-400">
-                  <span className="animate-pulse-subtle h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-                  All systems operational
-                </span>
-                <span className="text-[#6E6E7A]">ketamine.win</span>
-              </div>
+          <div className="rim-top relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#08070F]/88 p-7 shadow-[0_32px_90px_rgba(0,0,0,0.85)] backdrop-blur-2xl sm:p-8">
+            {/* Compact Centered Brand Lockup */}
+            <div className="mb-6 flex flex-col items-center text-center">
+              <KetamineLogo size={50} floating />
+              <h1 className="mt-4 font-display text-xl font-bold tracking-[-0.025em] text-white">
+                {authMode === 'login' ? 'Sign in to Ketamine' : 'Create account'}
+              </h1>
+              <p className="mt-1 text-xs text-[#8E8E9A]">
+                {authMode === 'login'
+                  ? 'Enter your credentials to continue.'
+                  : 'Register using your license key.'}
+              </p>
             </div>
 
-            {/* RIGHT COLUMN: Clean Sign In / Register Form */}
-            <div className="relative p-6 sm:p-10 lg:col-span-7">
-              {/* Mobile Brand Header */}
-              <div className="mb-6 flex flex-col items-center text-center lg:hidden">
-                <KetamineLogo size={54} floating />
-                <p className="mt-3 text-[11px] font-semibold tracking-[0.2em] text-[#A77BFF] uppercase">
-                  Ketamine Portal
-                </p>
-              </div>
-
-              {/* Sliding 2-Tab Switcher: Login / Register ONLY */}
-              <div className="relative mb-7 grid grid-cols-2 rounded-2xl border border-white/[0.08] bg-black/55 p-1.5">
-                {(
-                  [
-                    { id: 'login', label: 'Sign In' },
-                    { id: 'register', label: 'Register' },
-                  ] as const
-                ).map((tab) => {
-                  const active = authMode === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setAuthMode(tab.id);
-                        setNotice(null);
-                      }}
-                      className={`relative z-10 rounded-xl py-2.5 text-sm font-semibold transition-colors ${
-                        active ? 'text-white' : 'text-[#8E8E9A] hover:text-white'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="ketamineAuthPill"
-                          transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                          className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-b from-[#8B52F2] to-[#7B3FE4] shadow-[0_6px_22px_rgba(123,63,228,0.45)]"
-                        />
-                      )}
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mb-6">
-                <h2 className="font-display text-2xl font-bold tracking-[-0.025em] text-white sm:text-[1.75rem]">
-                  {authMode === 'login' ? 'Welcome back' : 'Create your account'}
-                </h2>
-                <p className="mt-1.5 text-sm text-[#8E8E9A]">
-                  {authMode === 'login'
-                    ? 'Enter your credentials to access your dashboard.'
-                    : 'Register with your license key to unlock instant loader access.'}
-                </p>
-              </div>
-
-              {!dbReady && (
-                <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-                  <Database className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                  <div>
-                    <p className="font-semibold">PostgreSQL not connected yet</p>
-                    <p className="mt-0.5 text-[11px] text-amber-200/80">
-                      Link <code className="font-mono">DATABASE_URL</code> in Square Cloud
-                      environment variables to enable accounts and keys.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {notice && (
-                <div
-                  className={`mb-5 flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-medium ${
-                    notice.kind === 'ok'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                      : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                  }`}
-                >
-                  <span>{notice.text}</span>
+            {/* Minimal 2-Tab Switcher: Sign In / Register */}
+            <div className="relative mb-6 grid grid-cols-2 rounded-xl border border-white/[0.08] bg-black/55 p-1">
+              {(
+                [
+                  { id: 'login', label: 'Sign In' },
+                  { id: 'register', label: 'Register' },
+                ] as const
+              ).map((tab) => {
+                const active = authMode === tab.id;
+                return (
                   <button
+                    key={tab.id}
                     type="button"
-                    onClick={() => setNotice(null)}
-                    className="ml-3 opacity-75 hover:opacity-100"
-                    aria-label="Dismiss"
+                    onClick={() => {
+                      setAuthMode(tab.id);
+                      setNotice(null);
+                    }}
+                    className={`relative z-10 rounded-lg py-2 text-xs font-semibold transition-colors ${
+                      active ? 'text-white' : 'text-[#8E8E9A] hover:text-white'
+                    }`}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    {active && (
+                      <motion.span
+                        layoutId="ketamineAuthPill"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                        className="absolute inset-0 -z-10 rounded-lg bg-[#7B3FE4] shadow-[0_4px_16px_rgba(123,63,228,0.45)]"
+                      />
+                    )}
+                    {tab.label}
                   </button>
-                </div>
-              )}
+                );
+              })}
+            </div>
 
-              <form onSubmit={handleAuthSubmit} className="space-y-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#C8C3DA]">
-                    Username
-                  </label>
-                  <div className="relative">
-                    <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E7A]" />
-                    <input
-                      type="text"
-                      required
-                      autoComplete="username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Enter your username"
-                      className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-4 pl-10 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
-                    />
-                  </div>
-                </div>
+            {!dbReady && (
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200">
+                <Database className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span>
+                  PostgreSQL not connected. Link <code className="font-mono">DATABASE_URL</code> in
+                  environment variables.
+                </span>
+              </div>
+            )}
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#C8C3DA]">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E7A]" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••••••"
-                      className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-11 pl-10 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute top-1/2 right-3.5 -translate-y-1/2 text-[#6E6E7A] transition-colors hover:text-white"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <AnimatePresence initial={false}>
-                  {authMode === 'register' && (
-                    <motion.div
-                      key="reg-key"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.22 }}
-                      className="overflow-hidden"
-                    >
-                      <label className="mb-1.5 block text-xs font-semibold text-[#C8C3DA]">
-                        License Key
-                      </label>
-                      <div className="relative">
-                        <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A77BFF]" />
-                        <input
-                          type="text"
-                          required
-                          value={regKey}
-                          onChange={(e) => setRegKey(e.target.value)}
-                          placeholder="KEY-XXXX-XXXX-XXXX-XXXX"
-                          className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-4 pl-10 font-mono text-xs text-white uppercase placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
-                        />
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <button
-                  type="submit"
-                  disabled={submitting || !dbReady}
-                  className="btn-sheen mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7B3FE4] to-[#8B52F2] py-3.5 text-sm font-semibold text-white shadow-[0_12px_36px_rgba(123,63,228,0.45)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span>
-                    {submitting
-                      ? 'Authenticating…'
-                      : authMode === 'register'
-                        ? 'Create Account & Activate'
-                        : 'Sign In to Dashboard'}
-                  </span>
-                  {!submitting && <ArrowRight className="h-4 w-4" />}
-                </button>
-              </form>
-
-              <div className="mt-7 flex flex-col items-center justify-between gap-3 border-t border-white/[0.07] pt-5 text-xs text-[#8E8E9A] sm:flex-row">
+            {notice && (
+              <div
+                className={`mb-4 flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                  notice.kind === 'ok'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                }`}
+              >
+                <span>{notice.text}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthMode(authMode === 'login' ? 'register' : 'login');
-                    setNotice(null);
-                  }}
-                  className="transition-colors hover:text-white"
+                  onClick={() => setNotice(null)}
+                  className="ml-2 opacity-75 hover:opacity-100"
+                  aria-label="Dismiss"
                 >
-                  {authMode === 'login' ? (
-                    <>
-                      New to Ketamine?{' '}
-                      <span className="font-semibold text-[#A77BFF]">Register with a key</span>
-                    </>
-                  ) : (
-                    <>
-                      Already have an account?{' '}
-                      <span className="font-semibold text-[#A77BFF]">Sign in</span>
-                    </>
-                  )}
+                  <X className="h-3.5 w-3.5" />
                 </button>
-
-                <a
-                  href={DISCORD_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#A77BFF] transition-colors hover:text-white"
-                >
-                  <span>Need a key? Discord</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
               </div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
+                  Username
+                </label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E6E7A]" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Username"
+                    className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3.5 pl-9 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E6E7A]" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-10 pl-9 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-[#6E6E7A] transition-colors hover:text-white"
+                  >
+                    {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {authMode === 'register' && (
+                  <motion.div
+                    key="reg-key"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
+                      License Key
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#A77BFF]" />
+                      <input
+                        type="text"
+                        required
+                        value={regKey}
+                        onChange={(e) => setRegKey(e.target.value)}
+                        placeholder="KEY-XXXX-XXXX-XXXX-XXXX"
+                        className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3.5 pl-9 font-mono text-xs text-white uppercase placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
+                      />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <button
+                type="submit"
+                disabled={submitting || !dbReady}
+                className="btn-sheen mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#7B3FE4] py-2.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(123,63,228,0.4)] transition-all hover:bg-[#8B52F2] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span>
+                  {submitting
+                    ? 'Authenticating…'
+                    : authMode === 'register'
+                      ? 'Create Account'
+                      : 'Sign In'}
+                </span>
+                {!submitting && <ArrowRight className="h-4 w-4" />}
+              </button>
+            </form>
+
+            <div className="mt-6 flex items-center justify-center border-t border-white/[0.07] pt-4 text-xs text-[#7D7D8A]">
+              <span>Need a key?</span>
+              <a
+                href={DISCORD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-1.5 inline-flex items-center gap-0.5 font-semibold text-[#A77BFF] transition-colors hover:text-white"
+              >
+                <span>Discord</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
             </div>
           </div>
         </motion.div>
