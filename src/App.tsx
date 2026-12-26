@@ -15,7 +15,7 @@ import { Footer } from './components/Footer';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
 import { PRODUCTS, type Product } from './data/products';
 
-type PortalMode = 'login' | 'register' | 'admin' | 'reseller';
+type PortalMode = 'login' | 'register';
 type PageView = AppRoute | 'product';
 
 function resolveRouteFromPath(pathname: string): {
@@ -26,16 +26,15 @@ function resolveRouteFromPath(pathname: string): {
   if (pathname === '/status') {
     return { view: 'status', portalMode: 'login', productSlug: null };
   }
-  if (pathname.startsWith('/admin')) {
-    return { view: 'dashboard', portalMode: 'admin', productSlug: null };
-  }
-  if (pathname.startsWith('/reseller')) {
-    return { view: 'dashboard', portalMode: 'reseller', productSlug: null };
-  }
   if (pathname === '/register') {
     return { view: 'dashboard', portalMode: 'register', productSlug: null };
   }
-  if (pathname === '/dashboard' || pathname === '/login') {
+  if (
+    pathname === '/dashboard' ||
+    pathname === '/login' ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/reseller')
+  ) {
     return { view: 'dashboard', portalMode: 'login', productSlug: null };
   }
   if (pathname.startsWith('/product/')) {

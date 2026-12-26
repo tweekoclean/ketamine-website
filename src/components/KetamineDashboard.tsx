@@ -1,33 +1,57 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowRight,
+  ArrowUpRight,
   Ban,
   Check,
+  CheckCircle2,
   Copy,
+  Crown,
   Database,
   Download,
+  Eye,
+  EyeOff,
   ImagePlus,
   KeyRound,
+  Layers,
+  LayoutDashboard,
+  Lock,
   LogOut,
   Package,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
   ScrollText,
   Shield,
   ShieldCheck,
+  Sparkles,
+  Tag,
   Terminal,
   Trash2,
   Upload,
+  User,
   UserPlus,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { DISCORD_URL } from '../data/products';
 import { KetamineLogo } from './KetamineLogo';
 
-type AuthMode = 'login' | 'register' | 'admin' | 'reseller';
+type AuthMode = 'login' | 'register';
 type SessionRole = 'user' | 'admin' | 'reseller';
+type WorkspaceSection =
+  | 'member-licenses'
+  | 'member-loader'
+  | 'reseller-hub'
+  | 'admin-overview'
+  | 'admin-products'
+  | 'admin-keys'
+  | 'admin-resellers'
+  | 'admin-logs'
+  | 'admin-loader';
 
 interface SessionInfo {
   role: SessionRole;
@@ -133,26 +157,49 @@ function fmtDate(ts?: number) {
   });
 }
 
+function roleBadgeConfig(role: SessionRole) {
+  if (role === 'admin') {
+    return {
+      label: 'Administrator',
+      icon: Crown,
+      classes: 'border-[#A77BFF]/40 bg-[#7B3FE4]/20 text-[#E5DAFF]',
+    };
+  }
+  if (role === 'reseller') {
+    return {
+      label: 'Reseller',
+      icon: Tag,
+      classes: 'border-sky-400/35 bg-sky-500/15 text-sky-200',
+    };
+  }
+  return {
+    label: 'Member',
+    icon: User,
+    classes: 'border-emerald-400/30 bg-emerald-500/12 text-emerald-300',
+  };
+}
+
 export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboardProps) {
   const [loading, setLoading] = useState(true);
   const [dbReady, setDbReady] = useState(true);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>(initialAuthMode);
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('member-licenses');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Auth form
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [regKey, setRegKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // User portal state
+  // Member portal state (available to ALL roles)
   const [userProducts, setUserProducts] = useState<UserProduct[]>([]);
   const [hasLoader, setHasLoader] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
 
   // Admin portal state
-  const [adminTab, setAdminTab] = useState<'products' | 'keys' | 'resellers' | 'logs' | 'loader'>('products');
   const [adminCounts, setAdminCounts] = useState({ users: 0, keys: 0, active: 0, products: 0 });
   const [adminProducts, setAdminProducts] = useState<AdminProduct[]>([]);
   const [adminResellers, setAdminResellers] = useState<AdminReseller[]>([]);
@@ -210,41 +257,44 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     }
   }, []);
 
-  const loadAdminPortal = useCallback(async (prodFilter = '', logTyp = '') => {
-    const [ov, ks, us, lg] = await Promise.all([
-      apiJson<{
-        counts: { users: number; keys: number; active: number; products: number };
-        products: AdminProduct[];
-        resellers: AdminReseller[];
-        fingerprint: string;
-        pinned_header: string;
-      }>('/api/admin/overview'),
-      apiJson<{ keys: AdminKey[] }>(
-        prodFilter ? `/api/admin/keys?product=${encodeURIComponent(prodFilter)}` : '/api/admin/keys'
-      ),
-      apiJson<{ users: AdminUser[] }>('/api/admin/users'),
-      apiJson<{ logs: AuditLog[]; types: string[] }>(
-        logTyp ? `/api/admin/logs?type=${encodeURIComponent(logTyp)}` : '/api/admin/logs'
-      ),
-    ]);
-    if (ov.ok) {
-      setAdminCounts(ov.counts);
-      setAdminProducts(ov.products || []);
-      setAdminResellers(ov.resellers || []);
-      setFingerprint(ov.fingerprint || '');
-      setPinnedHeader(ov.pinned_header || '');
-      if (ov.products?.length && !genProdId) {
-        setGenProdId(String(ov.products[0].id));
-        setNewResProd(String(ov.products[0].id));
+  const loadAdminPortal = useCallback(
+    async (prodFilter = '', logTyp = '') => {
+      const [ov, ks, us, lg] = await Promise.all([
+        apiJson<{
+          counts: { users: number; keys: number; active: number; products: number };
+          products: AdminProduct[];
+          resellers: AdminReseller[];
+          fingerprint: string;
+          pinned_header: string;
+        }>('/api/admin/overview'),
+        apiJson<{ keys: AdminKey[] }>(
+          prodFilter ? `/api/admin/keys?product=${encodeURIComponent(prodFilter)}` : '/api/admin/keys'
+        ),
+        apiJson<{ users: AdminUser[] }>('/api/admin/users'),
+        apiJson<{ logs: AuditLog[]; types: string[] }>(
+          logTyp ? `/api/admin/logs?type=${encodeURIComponent(logTyp)}` : '/api/admin/logs'
+        ),
+      ]);
+      if (ov.ok) {
+        setAdminCounts(ov.counts);
+        setAdminProducts(ov.products || []);
+        setAdminResellers(ov.resellers || []);
+        setFingerprint(ov.fingerprint || '');
+        setPinnedHeader(ov.pinned_header || '');
+        if (ov.products?.length && !genProdId) {
+          setGenProdId(String(ov.products[0].id));
+          setNewResProd(String(ov.products[0].id));
+        }
       }
-    }
-    if (ks.ok) setAdminKeys(ks.keys || []);
-    if (us.ok) setAdminUsers(us.users || []);
-    if (lg.ok) {
-      setAdminLogs(lg.logs || []);
-      setLogTypes(lg.types || []);
-    }
-  }, [genProdId]);
+      if (ks.ok) setAdminKeys(ks.keys || []);
+      if (us.ok) setAdminUsers(us.users || []);
+      if (lg.ok) {
+        setAdminLogs(lg.logs || []);
+        setLogTypes(lg.types || []);
+      }
+    },
+    [genProdId]
+  );
 
   const loadResellerPortal = useCallback(async () => {
     const data = await apiJson<{
@@ -257,25 +307,39 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     }
   }, []);
 
-  const refreshSession = useCallback(async () => {
-    setLoading(true);
-    try {
-      const me = await apiJson<{ database_ready: boolean; session: SessionInfo | null }>('/api/auth/me');
-      setDbReady(Boolean(me.database_ready));
-      setSession(me.session || null);
-      if (me.session?.role === 'user') await loadUserPortal();
-      if (me.session?.role === 'admin') await loadAdminPortal();
-      if (me.session?.role === 'reseller') await loadResellerPortal();
-    } catch {
-      setDbReady(false);
-      setSession(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [loadAdminPortal, loadResellerPortal, loadUserPortal]);
+  const refreshSession = useCallback(
+    async (pickDefaultTab = false) => {
+      setLoading(true);
+      try {
+        const me = await apiJson<{ database_ready: boolean; session: SessionInfo | null }>(
+          '/api/auth/me'
+        );
+        setDbReady(Boolean(me.database_ready));
+        setSession(me.session || null);
+        if (me.session) {
+          const jobs: Promise<void>[] = [loadUserPortal()];
+          if (me.session.role === 'admin') jobs.push(loadAdminPortal());
+          if (me.session.role === 'reseller') jobs.push(loadResellerPortal());
+          await Promise.all(jobs);
+
+          if (pickDefaultTab) {
+            if (me.session.role === 'admin') setActiveSection('admin-overview');
+            else if (me.session.role === 'reseller') setActiveSection('reseller-hub');
+            else setActiveSection('member-licenses');
+          }
+        }
+      } catch {
+        setDbReady(false);
+        setSession(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadAdminPortal, loadResellerPortal, loadUserPortal]
+  );
 
   useEffect(() => {
-    refreshSession();
+    refreshSession(true);
   }, [refreshSession]);
 
   const handleAuthSubmit = async (e: FormEvent) => {
@@ -283,15 +347,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     setNotice(null);
     setSubmitting(true);
     try {
-      const endpoint =
-        authMode === 'register'
-          ? '/api/auth/register'
-          : authMode === 'admin'
-            ? '/api/auth/admin/login'
-            : authMode === 'reseller'
-              ? '/api/auth/reseller/login'
-              : '/api/auth/login';
-
+      const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         authMode === 'register'
           ? { username, password, key: regKey }
@@ -310,8 +366,8 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
       setUsername('');
       setPassword('');
       setRegKey('');
-      await refreshSession();
-      flash('ok', 'Signed in successfully');
+      await refreshSession(true);
+      flash('ok', authMode === 'register' ? 'Account created & license activated' : 'Signed in successfully');
     } finally {
       setSubmitting(false);
     }
@@ -321,6 +377,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     await apiJson('/api/auth/logout', { method: 'POST' });
     setSession(null);
     setGeneratedKeys([]);
+    setUserProducts([]);
     flash('ok', 'Signed out');
   };
 
@@ -338,6 +395,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     setRedeemInput('');
     flash('ok', 'License key redeemed');
     await loadUserPortal();
+    if (session?.role === 'admin') await loadAdminPortal(keyProductFilter, logFilter);
   };
 
   const handleCreateProduct = async (e: FormEvent) => {
@@ -386,7 +444,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
       body: form,
     });
     if (!res.ok) return flash('err', res.error || 'Image upload failed');
-    flash('ok', 'Product icon updated (used in website and C++ loader atlas)');
+    flash('ok', 'Product icon updated');
     await loadAdminPortal(keyProductFilter, logFilter);
   };
 
@@ -413,7 +471,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     });
     if (!res.ok) return flash('err', res.error || 'Loader upload failed');
     flash('ok', `Uploaded ${res.filename} to PostgreSQL`);
-    await loadAdminPortal(keyProductFilter, logFilter);
+    await Promise.all([loadAdminPortal(keyProductFilter, logFilter), loadUserPortal()]);
   };
 
   const handleDeleteProduct = async (pid: number, name: string) => {
@@ -488,518 +546,1168 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <section className="min-h-screen bg-transparent pt-24 pb-16">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Global Notice Banner */}
-        {notice && (
-          <div
-            className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-medium backdrop-blur-xl ${
-              notice.kind === 'ok'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-            }`}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              className="text-[11px] font-semibold tracking-[0.06em] opacity-70 hover:opacity-100"
-            >
-              DISMISS
-            </button>
-          </div>
-        )}
+  // ========================================================================= //
+  // LOADING STATE                                                             //
+  // ========================================================================= //
+  if (loading) {
+    return (
+      <section className="flex min-h-screen items-center justify-center bg-transparent pt-20 pb-16">
+        <div className="flex flex-col items-center gap-3">
+          <RefreshCw className="h-6 w-6 animate-spin text-[#A77BFF]" />
+          <p className="text-xs font-medium text-[#8E8E93]">Loading workspace…</p>
+        </div>
+      </section>
+    );
+  }
 
-        {loading ? (
-          <div className="flex min-h-[420px] items-center justify-center rounded-2xl border border-white/[0.08] bg-[#08070F]/80 backdrop-blur-xl">
-            <RefreshCw className="h-5 w-5 animate-spin text-[#A77BFF]" />
-          </div>
-        ) : !session ? (
-          /* =============================================================
-             AUTH PORTAL (CLIENT / REGISTER / ADMIN / RESELLER)
-          ============================================================= */
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mx-auto max-w-md"
-          >
-            <div className="rim-top overflow-hidden rounded-2xl border border-white/[0.09] bg-[#08070F]/90 p-7 shadow-[0_36px_110px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
-              <div className="mb-6 flex flex-col items-center text-center">
+  // ========================================================================= //
+  // AUTH PORTAL — LOGIN & REGISTER ONLY (ROLE AUTO-DETECTED ON LOGIN)         //
+  // ========================================================================= //
+  if (!session) {
+    return (
+      <section className="relative flex min-h-screen items-center justify-center bg-transparent px-4 pt-24 pb-16 sm:px-6 lg:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="relative w-full max-w-[980px]"
+        >
+          {/* Ambient violet halo behind the auth shell */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-6 rounded-[40px] bg-[radial-gradient(ellipse_at_50%_0%,rgba(123,63,228,0.22)_0%,transparent_65%)] blur-2xl"
+          />
+
+          <div className="rim-top relative grid overflow-hidden rounded-3xl border border-white/[0.09] bg-[#08070F]/88 shadow-[0_40px_120px_rgba(0,0,0,0.88)] backdrop-blur-2xl lg:grid-cols-12">
+            {/* LEFT COLUMN: Editorial Brand Showcase */}
+            <div className="relative hidden flex-col justify-between overflow-hidden border-r border-white/[0.07] bg-gradient-to-br from-[#120C24]/90 via-[#090812]/90 to-[#06050B]/95 p-9 lg:col-span-5 lg:flex">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(123,63,228,0.38)_0%,transparent_70%)] blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="studio-hex-mesh pointer-events-none absolute inset-0 opacity-35 [mask-image:radial-gradient(circle_at_30%_20%,#000_10%,transparent_75%)]"
+              />
+
+              <div className="relative z-10">
+                <div className="mb-7 inline-flex">
+                  <KetamineLogo size={64} floating />
+                </div>
+
+                <p className="text-[11px] font-semibold tracking-[0.2em] text-[#A77BFF] uppercase">
+                  Undetected. Unmatched. Ketamine.
+                </p>
+                <h1 className="mt-2.5 font-display text-3xl leading-[1.12] font-bold tracking-[-0.03em] text-white">
+                  Your private access hub.
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[#9898A6]">
+                  Sign in once — your member tools and any assigned staff or reseller permissions
+                  unlock automatically.
+                </p>
+
+                <div className="mt-8 space-y-3">
+                  {[
+                    {
+                      icon: Download,
+                      title: 'Instant Loader Access',
+                      desc: 'Download KetamineLoader.exe and sync builds directly.',
+                    },
+                    {
+                      icon: ShieldCheck,
+                      title: 'Role-Based Workspace',
+                      desc: 'Member dashboard plus Admin or Reseller panels by role.',
+                    },
+                    {
+                      icon: Zap,
+                      title: 'HWID-Bound Licensing',
+                      desc: 'Encrypted cloud delivery with automatic activation.',
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.title}
+                      className="flex items-start gap-3.5 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3.5 backdrop-blur-md"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A77BFF]/25 bg-[#7B3FE4]/15 text-[#C4B5FD]">
+                        <item.icon className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-white">{item.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-[#8E8E9A]">
+                          {item.desc}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="relative z-10 mt-8 flex items-center justify-between border-t border-white/[0.07] pt-5 text-xs text-[#8E8E9A]">
+                <span className="inline-flex items-center gap-2 font-medium text-emerald-400">
+                  <span className="animate-pulse-subtle h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                  All systems operational
+                </span>
+                <span className="text-[#6E6E7A]">ketamine.win</span>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Clean Sign In / Register Form */}
+            <div className="relative p-6 sm:p-10 lg:col-span-7">
+              {/* Mobile Brand Header */}
+              <div className="mb-6 flex flex-col items-center text-center lg:hidden">
                 <KetamineLogo size={54} floating />
-                <h1 className="mt-4 font-display text-2xl font-bold text-white">Ketamine Portal</h1>
-                <p className="mt-1 text-xs text-[#8E8E93]">
-                  Sign in to manage licenses, download the loader, or access staff panels.
+                <p className="mt-3 text-[11px] font-semibold tracking-[0.2em] text-[#A77BFF] uppercase">
+                  Ketamine Portal
+                </p>
+              </div>
+
+              {/* Sliding 2-Tab Switcher: Login / Register ONLY */}
+              <div className="relative mb-7 grid grid-cols-2 rounded-2xl border border-white/[0.08] bg-black/55 p-1.5">
+                {(
+                  [
+                    { id: 'login', label: 'Sign In' },
+                    { id: 'register', label: 'Register' },
+                  ] as const
+                ).map((tab) => {
+                  const active = authMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setAuthMode(tab.id);
+                        setNotice(null);
+                      }}
+                      className={`relative z-10 rounded-xl py-2.5 text-sm font-semibold transition-colors ${
+                        active ? 'text-white' : 'text-[#8E8E9A] hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="ketamineAuthPill"
+                          transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                          className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-b from-[#8B52F2] to-[#7B3FE4] shadow-[0_6px_22px_rgba(123,63,228,0.45)]"
+                        />
+                      )}
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mb-6">
+                <h2 className="font-display text-2xl font-bold tracking-[-0.025em] text-white sm:text-[1.75rem]">
+                  {authMode === 'login' ? 'Welcome back' : 'Create your account'}
+                </h2>
+                <p className="mt-1.5 text-sm text-[#8E8E9A]">
+                  {authMode === 'login'
+                    ? 'Enter your credentials to access your dashboard.'
+                    : 'Register with your license key to unlock instant loader access.'}
                 </p>
               </div>
 
               {!dbReady && (
-                <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+                <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
                   <Database className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                   <div>
                     <p className="font-semibold">PostgreSQL not connected yet</p>
                     <p className="mt-0.5 text-[11px] text-amber-200/80">
-                      Link <code className="font-mono">DATABASE_URL</code> in Square Cloud environment
-                      variables to enable live accounts, keys, and Loader API.
+                      Link <code className="font-mono">DATABASE_URL</code> in Square Cloud
+                      environment variables to enable accounts and keys.
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Role / Mode Tabs */}
-              <div className="mb-6 grid grid-cols-4 gap-1 rounded-xl border border-white/[0.08] bg-black/50 p-1">
-                {(
-                  [
-                    { id: 'login', label: 'Client' },
-                    { id: 'register', label: 'Register' },
-                    { id: 'admin', label: 'Admin' },
-                    { id: 'reseller', label: 'Reseller' },
-                  ] as const
-                ).map((t) => (
+              {notice && (
+                <div
+                  className={`mb-5 flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-medium ${
+                    notice.kind === 'ok'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                  }`}
+                >
+                  <span>{notice.text}</span>
                   <button
-                    key={t.id}
                     type="button"
-                    onClick={() => {
-                      setAuthMode(t.id);
-                      setNotice(null);
-                    }}
-                    className={`rounded-lg py-2 text-[11px] font-semibold transition-colors ${
-                      authMode === t.id
-                        ? 'bg-[#7B3FE4] text-white'
-                        : 'text-[#8E8E93] hover:text-white'
-                    }`}
+                    onClick={() => setNotice(null)}
+                    className="ml-3 opacity-75 hover:opacity-100"
+                    aria-label="Dismiss"
                   >
-                    {t.label}
+                    <X className="h-3.5 w-3.5" />
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
 
               <form onSubmit={handleAuthSubmit} className="space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-[#8E8E93] uppercase">
+                  <label className="mb-1.5 block text-xs font-semibold text-[#C8C3DA]">
                     Username
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder={authMode === 'admin' ? 'admin' : 'Enter username'}
-                    className="w-full rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder-[#5E5E66] focus:border-[#7B3FE4] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-[#8E8E93] uppercase">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder-[#5E5E66] focus:border-[#7B3FE4] focus:outline-none"
-                  />
-                </div>
-
-                {authMode === 'register' && (
-                  <div>
-                    <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.1em] text-[#8E8E93] uppercase">
-                      License Key
-                    </label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E7A]" />
                     <input
                       type="text"
                       required
-                      value={regKey}
-                      onChange={(e) => setRegKey(e.target.value)}
-                      placeholder="KEY-XXXX-XXXX-XXXX-XXXX"
-                      className="w-full rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white uppercase placeholder-[#5E5E66] focus:border-[#7B3FE4] focus:outline-none"
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Enter your username"
+                      className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-4 pl-10 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
                     />
                   </div>
-                )}
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#C8C3DA]">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6E6E7A]" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-11 pl-10 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute top-1/2 right-3.5 -translate-y-1/2 text-[#6E6E7A] transition-colors hover:text-white"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {authMode === 'register' && (
+                    <motion.div
+                      key="reg-key"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.22 }}
+                      className="overflow-hidden"
+                    >
+                      <label className="mb-1.5 block text-xs font-semibold text-[#C8C3DA]">
+                        License Key
+                      </label>
+                      <div className="relative">
+                        <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A77BFF]" />
+                        <input
+                          type="text"
+                          required
+                          value={regKey}
+                          onChange={(e) => setRegKey(e.target.value)}
+                          placeholder="KEY-XXXX-XXXX-XXXX-XXXX"
+                          className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-4 pl-10 font-mono text-xs text-white uppercase placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 <button
                   type="submit"
                   disabled={submitting || !dbReady}
-                  className="btn-sheen mt-2 w-full rounded-xl bg-[#7B3FE4] py-3 text-sm font-semibold text-white transition-all hover:bg-[#8B52F2] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="btn-sheen mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7B3FE4] to-[#8B52F2] py-3.5 text-sm font-semibold text-white shadow-[0_12px_36px_rgba(123,63,228,0.45)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {submitting
-                    ? 'Authenticating...'
-                    : authMode === 'register'
-                      ? 'Create Account & Redeem Key'
-                      : `Sign In (${authMode})`}
+                  <span>
+                    {submitting
+                      ? 'Authenticating…'
+                      : authMode === 'register'
+                        ? 'Create Account & Activate'
+                        : 'Sign In to Dashboard'}
+                  </span>
+                  {!submitting && <ArrowRight className="h-4 w-4" />}
                 </button>
               </form>
 
-              <p className="mt-5 text-center text-xs text-[#6E6E77]">
-                Need a license key?{' '}
+              <div className="mt-7 flex flex-col items-center justify-between gap-3 border-t border-white/[0.07] pt-5 text-xs text-[#8E8E9A] sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(authMode === 'login' ? 'register' : 'login');
+                    setNotice(null);
+                  }}
+                  className="transition-colors hover:text-white"
+                >
+                  {authMode === 'login' ? (
+                    <>
+                      New to Ketamine?{' '}
+                      <span className="font-semibold text-[#A77BFF]">Register with a key</span>
+                    </>
+                  ) : (
+                    <>
+                      Already have an account?{' '}
+                      <span className="font-semibold text-[#A77BFF]">Sign in</span>
+                    </>
+                  )}
+                </button>
+
                 <a
                   href={DISCORD_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#A77BFF] hover:text-white"
+                  className="inline-flex items-center gap-1 font-semibold text-[#A77BFF] transition-colors hover:text-white"
                 >
-                  Discord
+                  <span>Need a key? Discord</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
-              </p>
+              </div>
             </div>
-          </motion.div>
-        ) : session.role === 'user' ? (
-          /* =============================================================
-             CLIENT DASHBOARD (AUTHENTICATED USER)
-          ============================================================= */
-          <div className="space-y-6">
-            <div className="rim-top flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-6 backdrop-blur-xl">
-              <div className="flex items-center gap-4">
-                <KetamineLogo size={42} />
-                <div>
-                  <p className="text-[11px] font-semibold tracking-[0.14em] text-[#A77BFF] uppercase">
-                    Client Dashboard
-                  </p>
-                  <h1 className="font-display text-2xl font-bold text-white">
-                    Welcome, {session.username}
-                  </h1>
+          </div>
+        </motion.div>
+      </section>
+    );
+  }
+
+  // ========================================================================= //
+  // AUTHENTICATED ROLE-AWARE WORKSPACE (MEMBER + ROLE PERMISSIONS)            //
+  // ========================================================================= //
+  const badge = roleBadgeConfig(session.role);
+  const BadgeIcon = badge.icon;
+
+  const memberNav: { id: WorkspaceSection; label: string; icon: typeof KeyRound; count?: number }[] = [
+    { id: 'member-licenses', label: 'My Licenses', icon: KeyRound, count: userProducts.length },
+    { id: 'member-loader', label: 'Loader & Redeem', icon: Download },
+  ];
+
+  const resellerNav: { id: WorkspaceSection; label: string; icon: typeof Sparkles; count?: string }[] =
+    session.role === 'reseller'
+      ? [
+          {
+            id: 'reseller-hub',
+            label: 'Reseller Hub',
+            icon: Tag,
+            count: resellerMe?.credits === -1 ? '∞' : String(resellerMe?.credits ?? 0),
+          },
+        ]
+      : [];
+
+  const adminNav: { id: WorkspaceSection; label: string; icon: typeof LayoutDashboard }[] =
+    session.role === 'admin'
+      ? [
+          { id: 'admin-overview', label: 'Overview', icon: LayoutDashboard },
+          { id: 'admin-products', label: 'Products & Builds', icon: Package },
+          { id: 'admin-keys', label: 'License Keys', icon: Layers },
+          { id: 'admin-resellers', label: 'Resellers', icon: UserPlus },
+          { id: 'admin-logs', label: 'Users & Logs', icon: ScrollText },
+          { id: 'admin-loader', label: 'Loader & Pinning', icon: Shield },
+        ]
+      : [];
+
+  const allNavFlat = [...memberNav, ...resellerNav, ...adminNav];
+
+  return (
+    <section className="min-h-screen bg-transparent pt-24 pb-16">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* Global Notice */}
+        <AnimatePresence>
+          {notice && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className={`mb-5 flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-medium backdrop-blur-xl ${
+                notice.kind === 'ok'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              <span>{notice.text}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="ml-3 opacity-70 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Mobile Section Switcher */}
+        <div className="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
+          {allNavFlat.map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveSection(item.id)}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all ${
+                  active
+                    ? 'border-[#8B52F2]/60 bg-[#7B3FE4] text-white shadow-[0_6px_18px_rgba(123,63,228,0.35)]'
+                    : 'border-white/[0.08] bg-[#08070F]/85 text-[#9A9AA4]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          {/* ===============================================================
+              LEFT SIDEBAR (USER PROFILE + ROLE-BASED NAV GROUPS)
+          =============================================================== */}
+          <aside className="hidden w-64 shrink-0 lg:sticky lg:top-24 lg:block">
+            <div className="rim-top overflow-hidden rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-4 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
+              {/* Identity Card */}
+              <div className="rounded-2xl border border-white/[0.07] bg-gradient-to-br from-[#140E26]/80 to-[#090811]/90 p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8B52F2] to-[#5B21B6] font-display text-base font-bold text-white shadow-[0_8px_24px_rgba(123,63,228,0.45)]">
+                    {session.username.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-sm font-bold text-white">
+                      {session.username}
+                    </p>
+                    <span
+                      className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.classes}`}
+                    >
+                      <BadgeIcon className="h-2.5 w-2.5" />
+                      {badge.label}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                {hasLoader && (
-                  <a
-                    href="/download/loader"
-                    className="btn-sheen inline-flex items-center gap-2 rounded-xl bg-[#7B3FE4] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Download KetamineLoader.exe</span>
-                  </a>
-                )}
+              {/* Member Group (Always accessible to every role) */}
+              <div className="mt-5">
+                <p className="px-3 text-[10px] font-semibold tracking-[0.16em] text-[#6E6E7A] uppercase">
+                  Member
+                </p>
+                <div className="mt-2 space-y-1">
+                  {memberNav.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveSection(item.id)}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                          active
+                            ? 'bg-[#7B3FE4]/20 text-white shadow-[inset_0_0_0_1px_rgba(167,123,255,0.35)]'
+                            : 'text-[#9A9AA4] hover:bg-white/[0.04] hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon
+                            className={`h-4 w-4 ${active ? 'text-[#C4B5FD]' : 'text-[#7D7D8A]'}`}
+                          />
+                          {item.label}
+                        </span>
+                        {typeof item.count === 'number' && (
+                          <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] tabular-nums text-[#CFCBE0]">
+                            {item.count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Reseller Group (Unlocked by Reseller role) */}
+              {resellerNav.length > 0 && (
+                <div className="mt-5 border-t border-white/[0.07] pt-5">
+                  <p className="px-3 text-[10px] font-semibold tracking-[0.16em] text-sky-400/80 uppercase">
+                    Reseller
+                  </p>
+                  <div className="mt-2 space-y-1">
+                    {resellerNav.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeSection === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveSection(item.id)}
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                            active
+                              ? 'bg-[#7B3FE4]/20 text-white shadow-[inset_0_0_0_1px_rgba(167,123,255,0.35)]'
+                              : 'text-[#9A9AA4] hover:bg-white/[0.04] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Icon
+                              className={`h-4 w-4 ${active ? 'text-[#C4B5FD]' : 'text-[#7D7D8A]'}`}
+                            />
+                            {item.label}
+                          </span>
+                          {item.count && (
+                            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-300">
+                              {item.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Admin Group (Unlocked by Admin role) */}
+              {adminNav.length > 0 && (
+                <div className="mt-5 border-t border-white/[0.07] pt-5">
+                  <p className="px-3 text-[10px] font-semibold tracking-[0.16em] text-[#A77BFF] uppercase">
+                    Administration
+                  </p>
+                  <div className="mt-2 space-y-1">
+                    {adminNav.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeSection === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveSection(item.id)}
+                          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                            active
+                              ? 'bg-[#7B3FE4]/20 text-white shadow-[inset_0_0_0_1px_rgba(167,123,255,0.35)]'
+                              : 'text-[#9A9AA4] hover:bg-white/[0.04] hover:text-white'
+                          }`}
+                        >
+                          <Icon
+                            className={`h-4 w-4 ${active ? 'text-[#C4B5FD]' : 'text-[#7D7D8A]'}`}
+                          />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Bottom Actions */}
+              <div className="mt-6 space-y-1.5 border-t border-white/[0.07] pt-4">
+                <a
+                  href={DISCORD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-[#9A9AA4] transition-colors hover:bg-white/[0.04] hover:text-white"
+                >
+                  <span>Discord Support</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#A77BFF]" />
+                </a>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2.5 text-xs font-medium text-[#D1D1D6] hover:text-white"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-rose-300/85 transition-colors hover:bg-rose-500/10 hover:text-rose-200"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Sign Out</span>
                 </button>
               </div>
             </div>
+          </aside>
 
-            {/* Redeem Another Key */}
-            <form
-              onSubmit={handleRedeem}
-              className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-5 backdrop-blur-xl sm:flex-row"
-            >
-              <input
-                type="text"
-                value={redeemInput}
-                onChange={(e) => setRedeemInput(e.target.value)}
-                placeholder="Redeem another license key (KEY-XXXX-XXXX-XXXX-XXXX)..."
-                className="flex-1 rounded-xl border border-white/[0.1] bg-black/50 px-4 py-2.5 font-mono text-xs text-white uppercase placeholder-[#6E6E77] focus:border-[#7B3FE4] focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#7B3FE4] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>Redeem Key</span>
-              </button>
-            </form>
-
-            {/* User Licenses */}
-            <div className="grid gap-4 md:grid-cols-2">
-              {userProducts.map((p) => (
-                <div
-                  key={`${p.pid}-${p.key}`}
-                  className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-white">{p.name}</h2>
-                      <p className="text-xs font-medium text-[#7D7D85]">
-                        v{p.version} · {p.status.toUpperCase()}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                        p.key_status === 'active'
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-rose-500/15 text-rose-300'
-                      }`}
-                    >
-                      {p.label}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/45 px-3.5 py-2.5 font-mono text-xs">
-                    <span className="truncate text-[#D6C2FF]">{p.key}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyText(p.key, p.key)}
-                      className="ml-2 inline-flex shrink-0 items-center gap-1 text-[11px] text-[#8E8E93] hover:text-white"
-                    >
-                      {copiedText === p.key ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-
-                  <p className="mt-3 font-mono text-[11px] text-[#6E6E77]">
-                    HWID: <span className="text-[#A1A1AA]">{p.hwid ? `${p.hwid.slice(0, 16)}...` : 'Binds on first loader login'}</span>
-                  </p>
+          {/* ===============================================================
+              MAIN WORKSPACE CONTENT
+          =============================================================== */}
+          <div className="min-w-0 flex-1 space-y-6">
+            {/* Compact Mobile Account Bar */}
+            <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-4 backdrop-blur-xl lg:hidden">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8B52F2] to-[#5B21B6] font-display text-sm font-bold text-white">
+                  {session.username.slice(0, 1).toUpperCase()}
                 </div>
-              ))}
-              {userProducts.length === 0 && (
-                <p className="col-span-full rounded-2xl border border-white/[0.07] bg-[#08070F]/70 p-8 text-center text-sm text-[#8E8E93]">
-                  No active licenses yet. Redeem a key above to unlock products.
-                </p>
-              )}
-            </div>
-          </div>
-        ) : session.role === 'reseller' ? (
-          /* =============================================================
-             RESELLER PANEL
-          ============================================================= */
-          <div className="space-y-6">
-            <div className="rim-top flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-6 backdrop-blur-xl">
-              <div>
-                <p className="text-[11px] font-semibold tracking-[0.14em] text-[#A77BFF] uppercase">
-                  Reseller Panel · {resellerMe?.product_name}
-                </p>
-                <h1 className="font-display text-2xl font-bold text-white">
-                  {resellerMe?.username} —{' '}
-                  <span className="text-[#C4B5FD]">
-                    {resellerMe?.credits === -1 ? 'Unlimited credits' : `${resellerMe?.credits} credits`}
+                <div>
+                  <p className="font-display text-sm font-bold text-white">{session.username}</p>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.classes}`}
+                  >
+                    <BadgeIcon className="h-2.5 w-2.5" />
+                    {badge.label}
                   </span>
-                </h1>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2.5 text-xs font-medium text-[#D1D1D6] hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-xs font-medium text-rose-300"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Sign Out</span>
               </button>
             </div>
 
-            {/* Reseller Key Generator */}
-            <form
-              onSubmit={(e) => handleGenerateKeys('reseller', e)}
-              className="grid gap-3 rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-5 backdrop-blur-xl sm:grid-cols-4"
-            >
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={genCount}
-                onChange={(e) => setGenCount(e.target.value)}
-                placeholder="Count"
-                className="rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 text-xs text-white"
-              />
-              <input
-                type="number"
-                min={0}
-                disabled={genLifetime}
-                value={genDays}
-                onChange={(e) => setGenDays(e.target.value)}
-                placeholder="Days"
-                className="rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 text-xs text-white disabled:opacity-40"
-              />
-              <label className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-black/40 px-3.5 py-2.5 text-xs text-[#D1D1D6]">
-                <input
-                  type="checkbox"
-                  checked={genLifetime}
-                  onChange={(e) => setGenLifetime(e.target.checked)}
-                />
-                <span>Lifetime</span>
-              </label>
-              <button
-                type="submit"
-                className="rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
-              >
-                Generate Keys
-              </button>
-            </form>
+            {/* =============================================================
+                MEMBER SECTION 1: MY LICENSES (ALL ROLES)
+            ============================================================= */}
+            {activeSection === 'member-licenses' && (
+              <div className="space-y-6">
+                <div className="rim-top relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#120C22]/90 via-[#090812]/90 to-[#08070F]/90 p-6 backdrop-blur-2xl sm:p-7">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-20 right-0 h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(123,63,228,0.28)_0%,transparent_70%)] blur-2xl"
+                  />
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-[11px] font-semibold tracking-[0.16em] text-[#A77BFF] uppercase">
+                        Member Workspace
+                      </p>
+                      <h1 className="mt-1 font-display text-2xl font-bold tracking-[-0.025em] text-white sm:text-3xl">
+                        Welcome back, {session.username}
+                      </h1>
+                      <p className="mt-1 text-sm text-[#9898A6]">
+                        Manage your active subscriptions, copy license keys, and launch Ketamine
+                        Loader.
+                      </p>
+                    </div>
 
-            {generatedKeys.length > 0 && (
-              <div className="rounded-2xl border border-[#7B3FE4]/40 bg-[#100C1E]/90 p-5">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#D6C2FF]">Generated Keys</span>
-                  <button
-                    type="button"
-                    onClick={() => copyText(generatedKeys.join('\n'), 'gen-keys')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#7B3FE4] px-3 py-1 text-xs font-semibold text-white"
-                  >
-                    <Copy className="h-3 w-3" />
-                    <span>{copiedText === 'gen-keys' ? 'Copied!' : 'Copy All'}</span>
-                  </button>
+                    <div className="flex flex-wrap gap-2.5">
+                      {hasLoader && (
+                        <a
+                          href="/download/loader"
+                          className="btn-sheen inline-flex items-center gap-2 rounded-xl bg-[#7B3FE4] px-4 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(123,63,228,0.4)] hover:bg-[#8B52F2]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download Loader</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('member-loader')}
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white hover:border-[#7B3FE4]/60 hover:bg-[#7B3FE4]/15"
+                      >
+                        <KeyRound className="h-3.5 w-3.5 text-[#A77BFF]" />
+                        <span>Redeem Key</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <pre className="max-h-40 overflow-y-auto font-mono text-xs text-white">
-                  {generatedKeys.join('\n')}
-                </pre>
+
+                {/* Member Quick Stats */}
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl">
+                    <p className="text-xs font-medium text-[#8E8E9A]">Active Licenses</p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums text-white">
+                      {userProducts.filter((p) => p.key_status === 'active').length}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl">
+                    <p className="text-xs font-medium text-[#8E8E9A]">Account Role</p>
+                    <p className="mt-2 font-display text-2xl font-bold text-[#D6C2FF]">
+                      {badge.label}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl">
+                    <p className="text-xs font-medium text-[#8E8E9A]">Loader Status</p>
+                    <p className="mt-2 flex items-center gap-2 font-display text-2xl font-bold text-emerald-400">
+                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                      Ready
+                    </p>
+                  </div>
+                </div>
+
+                {/* License Cards Grid */}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {userProducts.map((p) => (
+                    <div
+                      key={`${p.pid}-${p.key}`}
+                      className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl transition-all hover:border-[#7B3FE4]/45"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3.5">
+                          <img
+                            src={`/media/product/${p.pid}`}
+                            alt={p.name}
+                            className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.1] bg-black object-cover"
+                          />
+                          <div>
+                            <h2 className="font-display text-base font-bold text-white">
+                              {p.name}
+                            </h2>
+                            <p className="mt-0.5 text-xs font-medium text-[#7D7D8A]">
+                              v{p.version} · {p.status.toUpperCase()}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                            p.key_status === 'active'
+                              ? 'border border-emerald-500/25 bg-emerald-500/12 text-emerald-300'
+                              : 'border border-rose-500/25 bg-rose-500/12 text-rose-300'
+                          }`}
+                        >
+                          {p.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/50 px-3.5 py-2.5 font-mono text-xs">
+                        <span className="truncate text-[#D6C2FF]">{p.key}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText(p.key, p.key)}
+                          className="ml-2 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-sans text-[11px] font-semibold text-[#9A9AA4] transition-colors hover:bg-white/[0.06] hover:text-white"
+                        >
+                          {copiedText === p.key ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <span className="text-emerald-400">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <p className="mt-3 text-xs text-[#6E6E7A]">
+                        HWID:{' '}
+                        <span className="font-mono text-[#A1A1AA]">
+                          {p.hwid ? `${p.hwid.slice(0, 18)}…` : 'Binds on first loader login'}
+                        </span>
+                      </p>
+                    </div>
+                  ))}
+
+                  {userProducts.length === 0 && (
+                    <div className="col-span-full flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/[0.12] bg-[#08070F]/65 px-6 py-14 text-center backdrop-blur-xl">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#A77BFF]/30 bg-[#7B3FE4]/15 text-[#C4B5FD]">
+                        <KeyRound className="h-5 w-5" />
+                      </div>
+                      <h3 className="mt-4 font-display text-lg font-bold text-white">
+                        No active licenses yet
+                      </h3>
+                      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#8E8E9A]">
+                        Redeem a Ketamine license key to bind a supported game to your account and
+                        unlock instant loader access.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('member-loader')}
+                        className="btn-sheen mt-5 inline-flex items-center gap-2 rounded-xl bg-[#7B3FE4] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        <span>Redeem a Key</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
-            {/* Reseller Keys Table */}
-            <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#08070F]/85 backdrop-blur-xl">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/[0.07] text-[11px] font-semibold text-[#7D7D85] uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Key</th>
-                    <th className="px-4 py-3">Owner</th>
-                    <th className="px-4 py-3">Time</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06]">
-                  {resellerKeys.map((k) => (
-                    <tr key={k.id} className="hover:bg-white/[0.02]">
-                      <td className="px-4 py-3 font-mono text-[#D6C2FF]">{k.key}</td>
-                      <td className="px-4 py-3 text-[#A1A1AA]">{k.owner || 'Unclaimed'}</td>
-                      <td className="px-4 py-3 font-medium tabular-nums text-[#D1D1D6]">{k.label}</td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleKeyAction('reseller', k.id, 'resethwid')}
-                            className="rounded-md border border-white/[0.1] px-2 py-1 text-[11px] hover:border-[#7B3FE4]"
-                          >
-                            Reset HWID
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleKeyAction('reseller', k.id, 'extend', { days: 7 })}
-                            className="rounded-md border border-white/[0.1] px-2 py-1 text-[11px] hover:border-[#7B3FE4]"
-                          >
-                            +7d
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleKeyAction('reseller', k.id, k.banned ? 'unban' : 'ban')}
-                            className="rounded-md border border-rose-500/30 px-2 py-1 text-[11px] text-rose-300"
-                          >
-                            {k.banned ? 'Unban' : 'Ban'}
-                          </button>
+            {/* =============================================================
+                MEMBER SECTION 2: LOADER DOWNLOAD & KEY REDEMPTION (ALL ROLES)
+            ============================================================= */}
+            {activeSection === 'member-loader' && (
+              <div className="space-y-6">
+                {/* Loader Download Hero Card */}
+                <div className="rim-top relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#140D27]/90 via-[#090812]/92 to-[#07060D]/95 p-6 backdrop-blur-2xl sm:p-8">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-20 -right-10 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(123,63,228,0.34)_0%,transparent_70%)] blur-2xl"
+                  />
+                  <div className="relative z-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A77BFF]/30 bg-[#7B3FE4]/15 px-3 py-1 text-[11px] font-semibold text-[#D6C2FF]">
+                        <Sparkles className="h-3 w-3" />
+                        Official Desktop Client
+                      </span>
+                      <h2 className="mt-3 font-display text-2xl font-bold text-white">
+                        KetamineLoader.exe
+                      </h2>
+                      <p className="mt-1.5 max-w-md text-sm text-[#9898A6]">
+                        Signed desktop client for Windows 10 & 11 (x64). Streams encrypted builds
+                        directly in memory with silent cloud updates.
+                      </p>
+                    </div>
+
+                    {hasLoader ? (
+                      <a
+                        href="/download/loader"
+                        className="btn-sheen inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#7B3FE4] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_32px_rgba(123,63,228,0.45)] hover:bg-[#8B52F2]"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Download Loader</span>
+                      </a>
+                    ) : (
+                      <span className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2.5 text-xs text-[#8E8E9A]">
+                        Build uploading soon
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Quick 3-step launch strip */}
+                  <div className="relative z-10 mt-7 grid gap-3 border-t border-white/[0.08] pt-6 sm:grid-cols-3">
+                    {[
+                      { icon: Download, title: '1. Launch Loader', desc: 'Run KetamineLoader.exe as Administrator.' },
+                      { icon: KeyRound, title: '2. Paste Your Key', desc: 'Sign in with any active key from My Licenses.' },
+                      { icon: Play, title: '3. Start Game', desc: 'Launch your title and press INSERT for the menu.' },
+                    ].map((s) => (
+                      <div
+                        key={s.title}
+                        className="flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-black/35 p-4"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#7B3FE4]/15 text-[#C4B5FD]">
+                          <s.icon className="h-4 w-4" />
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : (
-          /* =============================================================
-             ADMIN PANEL (FULL KETAMINE LICENSING CONTROL)
-          ============================================================= */
-          <div className="space-y-6">
-            {/* Admin Header */}
-            <div className="rim-top flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-6 backdrop-blur-xl">
-              <div className="flex items-center gap-4">
-                <KetamineLogo size={40} />
-                <div>
-                  <p className="text-[11px] font-semibold tracking-[0.14em] text-[#A77BFF] uppercase">
-                    Ketamine Admin Panel · https://ketamine.win
+                        <div>
+                          <p className="text-xs font-semibold text-white">{s.title}</p>
+                          <p className="mt-0.5 text-[11px] text-[#8E8E9A]">{s.desc}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Redeem License Key Card */}
+                <form
+                  onSubmit={handleRedeem}
+                  className="rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-6 backdrop-blur-xl sm:p-7"
+                >
+                  <h3 className="font-display text-lg font-bold text-white">Redeem a License Key</h3>
+                  <p className="mt-1 text-xs text-[#8E8E9A]">
+                    Bind a new license key to your account. Time starts upon first loader activation.
                   </p>
-                  <h1 className="font-display text-2xl font-bold text-white">
-                    Licensing & Distribution Control
+                  <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                    <div className="relative flex-1">
+                      <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A77BFF]" />
+                      <input
+                        type="text"
+                        value={redeemInput}
+                        onChange={(e) => setRedeemInput(e.target.value)}
+                        placeholder="KEY-XXXX-XXXX-XXXX-XXXX"
+                        className="w-full rounded-xl border border-white/[0.1] bg-black/55 py-3 pr-4 pl-10 font-mono text-xs text-white uppercase placeholder-[#6E6E77] focus:border-[#8B52F2] focus:ring-2 focus:ring-[#7B3FE4]/25 focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-[#7B3FE4] px-6 py-3 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Activate Key</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* =============================================================
+                RESELLER HUB (UNLOCKED FOR RESELLER ROLE)
+            ============================================================= */}
+            {activeSection === 'reseller-hub' && session.role === 'reseller' && (
+              <div className="space-y-6">
+                <div className="rim-top rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#0F1326]/90 via-[#090812]/90 to-[#08070F]/90 p-6 backdrop-blur-xl">
+                  <p className="text-[11px] font-semibold tracking-[0.16em] text-sky-400 uppercase">
+                    Reseller Hub · {resellerMe?.product_name}
+                  </p>
+                  <h1 className="mt-1 font-display text-2xl font-bold text-white">
+                    {resellerMe?.credits === -1
+                      ? 'Unlimited Key Credits'
+                      : `${resellerMe?.credits ?? 0} Credits Remaining`}
                   </h1>
+                  <p className="mt-1 text-sm text-[#8E8E9A]">
+                    Generate and manage customer keys scoped to your assigned product.
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={(e) => handleGenerateKeys('reseller', e)}
+                  className="grid gap-3 rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl sm:grid-cols-4"
+                >
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#8E8E9A]">
+                      Count
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={genCount}
+                      onChange={(e) => setGenCount(e.target.value)}
+                      className="w-full rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#8E8E9A]">
+                      Duration (days)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={genLifetime}
+                      value={genDays}
+                      onChange={(e) => setGenDays(e.target.value)}
+                      className="w-full rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white disabled:opacity-40"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 self-end rounded-xl border border-white/[0.08] bg-black/40 px-3 py-2.5 text-xs font-medium text-[#D1D1D6]">
+                    <input
+                      type="checkbox"
+                      checked={genLifetime}
+                      onChange={(e) => setGenLifetime(e.target.checked)}
+                    />
+                    <span>Lifetime</span>
+                  </label>
+                  <button
+                    type="submit"
+                    className="btn-sheen self-end rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                  >
+                    Generate Keys
+                  </button>
+                </form>
+
+                {generatedKeys.length > 0 && (
+                  <div className="rounded-2xl border border-[#7B3FE4]/40 bg-[#100C1E]/90 p-5">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#D6C2FF]">Generated Keys</span>
+                      <button
+                        type="button"
+                        onClick={() => copyText(generatedKeys.join('\n'), 'gen-keys')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#7B3FE4] px-3 py-1 text-xs font-semibold text-white"
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>{copiedText === 'gen-keys' ? 'Copied!' : 'Copy All'}</span>
+                      </button>
+                    </div>
+                    <pre className="max-h-40 overflow-y-auto font-mono text-xs text-white">
+                      {generatedKeys.join('\n')}
+                    </pre>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto rounded-3xl border border-white/[0.08] bg-[#08070F]/88 backdrop-blur-xl">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-white/[0.07] text-[11px] font-semibold text-[#7D7D85] uppercase">
+                      <tr>
+                        <th className="px-5 py-3.5">Key</th>
+                        <th className="px-5 py-3.5">Owner</th>
+                        <th className="px-5 py-3.5">Time</th>
+                        <th className="px-5 py-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {resellerKeys.map((k) => (
+                        <tr key={k.id} className="hover:bg-white/[0.02]">
+                          <td className="px-5 py-3.5 font-mono text-[#D6C2FF]">{k.key}</td>
+                          <td className="px-5 py-3.5 text-[#A1A1AA]">{k.owner || 'Unclaimed'}</td>
+                          <td className="px-5 py-3.5 font-medium tabular-nums text-[#D1D1D6]">
+                            {k.label}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="inline-flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleKeyAction('reseller', k.id, 'resethwid')}
+                                className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
+                              >
+                                Reset HWID
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleKeyAction('reseller', k.id, 'extend', { days: 7 })
+                                }
+                                className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
+                              >
+                                +7d
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleKeyAction('reseller', k.id, k.banned ? 'unban' : 'ban')
+                                }
+                                className="rounded-lg border border-rose-500/30 px-2.5 py-1 text-[11px] font-medium text-rose-300"
+                              >
+                                {k.banned ? 'Unban' : 'Ban'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            )}
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => loadAdminPortal(keyProductFilter, logFilter)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-xs text-[#D1D1D6] hover:text-white"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Refresh</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-[#D1D1D6] hover:text-white"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            </div>
-
-            {/* KPIs */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                { label: 'Products', value: adminCounts.products },
-                { label: 'Total Keys', value: adminCounts.keys },
-                { label: 'Active Keys', value: adminCounts.active },
-                { label: 'Users', value: adminCounts.users },
-              ].map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="rounded-xl border border-white/[0.08] bg-[#08070F]/80 p-4 backdrop-blur-xl"
-                >
-                  <p className="text-[11px] font-semibold tracking-[0.08em] text-[#7D7D85] uppercase">{kpi.label}</p>
-                  <p className="mt-1 font-display text-2xl font-bold text-white">{kpi.value}</p>
+            {/* =============================================================
+                ADMIN: OVERVIEW (UNLOCKED FOR ADMIN ROLE)
+            ============================================================= */}
+            {activeSection === 'admin-overview' && session.role === 'admin' && (
+              <div className="space-y-6">
+                <div className="rim-top flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#140D27]/90 via-[#090812]/92 to-[#08070F]/92 p-6 backdrop-blur-2xl sm:p-7">
+                  <div>
+                    <p className="text-[11px] font-semibold tracking-[0.16em] text-[#A77BFF] uppercase">
+                      Administration · https://ketamine.win
+                    </p>
+                    <h1 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">
+                      Licensing & Distribution Control
+                    </h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadAdminPortal(keyProductFilter, logFilter)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white transition-all hover:border-[#7B3FE4]/60 hover:bg-[#7B3FE4]/15"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[#A77BFF]" />
+                    <span>Refresh Data</span>
+                  </button>
                 </div>
-              ))}
-            </div>
 
-            {/* Admin Nav Tabs */}
-            <div className="flex flex-wrap gap-1.5 rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-1.5 backdrop-blur-xl">
-              {(
-                [
-                  { id: 'products', label: 'Products & DLLs', icon: Package },
-                  { id: 'keys', label: 'License Keys', icon: KeyRound },
-                  { id: 'resellers', label: 'Resellers', icon: UserPlus },
-                  { id: 'logs', label: 'Users & Logs', icon: ScrollText },
-                  { id: 'loader', label: 'Loader & Pin', icon: Shield },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setAdminTab(t.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
-                    adminTab === t.id
-                      ? 'bg-[#7B3FE4] text-white'
-                      : 'text-[#8E8E93] hover:text-white'
-                  }`}
-                >
-                  <t.icon className="h-3.5 w-3.5" />
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
+                {/* Elevated KPI Cards */}
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {[
+                    { label: 'Products', value: adminCounts.products, icon: Package },
+                    { label: 'Total Keys', value: adminCounts.keys, icon: KeyRound },
+                    { label: 'Active Keys', value: adminCounts.active, icon: CheckCircle2 },
+                    { label: 'Registered Users', value: adminCounts.users, icon: Users },
+                  ].map((kpi) => (
+                    <div
+                      key={kpi.label}
+                      className="rounded-2xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-medium text-[#8E8E9A]">{kpi.label}</p>
+                        <kpi.icon className="h-4 w-4 text-[#A77BFF]" />
+                      </div>
+                      <p className="mt-3 font-display text-3xl font-bold tabular-nums text-white">
+                        {kpi.value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
 
-            {/* TAB: PRODUCTS & DLL UPLOADS */}
-            {adminTab === 'products' && (
+                {/* Quick Admin Actions + Live Product Snapshot */}
+                <div className="grid gap-6 lg:grid-cols-12">
+                  <div className="rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-6 backdrop-blur-xl lg:col-span-7">
+                    <div className="mb-4 flex items-center justify-between">
+                      <h2 className="font-display text-base font-bold text-white">
+                        Product Status Snapshot
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('admin-products')}
+                        className="text-xs font-semibold text-[#A77BFF] hover:text-white"
+                      >
+                        Manage all →
+                      </button>
+                    </div>
+                    <div className="space-y-2.5">
+                      {adminProducts.map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-3"
+                        >
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={`/media/product/${p.id}`}
+                              alt={p.name}
+                              className="h-9 w-9 rounded-lg border border-white/[0.1] bg-black object-cover"
+                            />
+                            <div>
+                              <p className="text-sm font-semibold text-white">{p.name}</p>
+                              <p className="text-[11px] text-[#7D7D8A]">
+                                v{p.version} · {p.file_name ? p.file_name : 'No DLL uploaded'}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="rounded-full border border-emerald-500/25 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 uppercase">
+                            {p.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-6 backdrop-blur-xl lg:col-span-5">
+                    <h2 className="font-display text-base font-bold text-white">Quick Actions</h2>
+                    <p className="mt-1 text-xs text-[#8E8E9A]">
+                      Jump directly to common administrative workflows.
+                    </p>
+                    <div className="mt-4 space-y-2.5">
+                      {[
+                        {
+                          label: 'Generate License Keys',
+                          desc: 'Mint single or batch keys with multi-product grants.',
+                          target: 'admin-keys' as WorkspaceSection,
+                          icon: KeyRound,
+                        },
+                        {
+                          label: 'Upload Encrypted DLL Build',
+                          desc: 'Update product versions, status, and loader icons.',
+                          target: 'admin-products' as WorkspaceSection,
+                          icon: Upload,
+                        },
+                        {
+                          label: 'Export PinnedKeys.h & Loader',
+                          desc: 'Fetch live TLS pin and publish KetamineLoader.exe.',
+                          target: 'admin-loader' as WorkspaceSection,
+                          icon: Shield,
+                        },
+                      ].map((a) => (
+                        <button
+                          key={a.label}
+                          type="button"
+                          onClick={() => setActiveSection(a.target)}
+                          className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 text-left transition-all hover:border-[#7B3FE4]/50 hover:bg-[#7B3FE4]/10"
+                        >
+                          <div className="flex items-start gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7B3FE4]/15 text-[#C4B5FD]">
+                              <a.icon className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-semibold text-white">{a.label}</p>
+                              <p className="mt-0.5 text-[11px] text-[#8E8E9A]">{a.desc}</p>
+                            </div>
+                          </div>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-[#6E6E7A] transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =============================================================
+                ADMIN: PRODUCTS & DLL UPLOADS
+            ============================================================= */}
+            {activeSection === 'admin-products' && session.role === 'admin' && (
               <div className="space-y-5">
                 <form
                   onSubmit={handleCreateProduct}
-                  className="grid gap-3 rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-5 backdrop-blur-xl md:grid-cols-4"
+                  className="grid gap-3 rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl md:grid-cols-4"
                 >
                   <input
                     required
                     value={newProdName}
                     onChange={(e) => setNewProdName(e.target.value)}
                     placeholder="Product Name"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 text-xs text-white"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3.5 py-2.5 text-xs text-white"
                   />
                   <input
                     required
                     value={newProdSlug}
                     onChange={(e) => setNewProdSlug(e.target.value)}
-                    placeholder="slug (e.g. valorant)"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white"
+                    placeholder="slug (e.g. rob-run)"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3.5 py-2.5 font-mono text-xs text-white"
                   />
                   <input
                     value={newProdDesc}
                     onChange={(e) => setNewProdDesc(e.target.value)}
                     placeholder="Short description"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3.5 py-2.5 text-xs text-white"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3.5 py-2.5 text-xs text-white"
                   />
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                    className="btn-sheen inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Create Product</span>
@@ -1010,7 +1718,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   {adminProducts.map((p) => (
                     <div
                       key={p.id}
-                      className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl lg:flex-row lg:items-center"
+                      className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl xl:flex-row xl:items-center"
                     >
                       <div className="flex items-center gap-3.5">
                         <img
@@ -1019,8 +1727,10 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                           className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.1] bg-black object-cover"
                         />
                         <div>
-                          <div className="flex items-center gap-2.5">
-                            <h3 className="font-display text-base font-bold text-white">{p.name}</h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-display text-base font-bold text-white">
+                              {p.name}
+                            </h3>
                             <span className="text-xs font-medium text-[#A77BFF]">/{p.slug}</span>
                             <span className="text-xs font-medium text-[#7D7D85]">v{p.version}</span>
                           </div>
@@ -1036,7 +1746,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         <select
                           value={p.status}
                           onChange={(e) => handleStatusChange(p.id, e.target.value)}
-                          className="rounded-lg border border-white/[0.12] bg-black/70 px-3 py-1.5 text-xs font-medium text-white"
+                          className="rounded-xl border border-white/[0.12] bg-black/70 px-3 py-2 text-xs font-medium text-white"
                         >
                           <option value="working">working (Undetected)</option>
                           <option value="testing">testing</option>
@@ -1044,7 +1754,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                           <option value="outdated">outdated</option>
                         </select>
 
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#E5E5EA] hover:border-[#7B3FE4]">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#E5E5EA] hover:border-[#7B3FE4]">
                           <ImagePlus className="h-3.5 w-3.5 text-[#A77BFF]" />
                           <span>Icon</span>
                           <input
@@ -1059,9 +1769,9 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                           />
                         </label>
 
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#7B3FE4]/50 bg-[#7B3FE4]/15 px-3 py-1.5 text-xs font-semibold text-[#E5DAFF] hover:bg-[#7B3FE4]/30">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#7B3FE4]/50 bg-[#7B3FE4]/15 px-3 py-2 text-xs font-semibold text-[#E5DAFF] hover:bg-[#7B3FE4]/30">
                           <Upload className="h-3.5 w-3.5" />
-                          <span>Upload DLL</span>
+                          <span>Upload .dll</span>
                           <input
                             type="file"
                             accept=".dll"
@@ -1069,7 +1779,9 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                             onChange={(e) => {
                               const file = e.target.files?.[0];
                               if (file) {
-                                const ver = window.prompt('Build version:', p.version) || p.version;
+                                const ver =
+                                  window.prompt('Version label for this DLL build:', p.version) ||
+                                  p.version;
                                 handleDllUpload(p.id, file, ver);
                               }
                               e.target.value = '';
@@ -1080,7 +1792,8 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         <button
                           type="button"
                           onClick={() => handleDeleteProduct(p.id, p.name)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-500/15"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                          title="Delete product"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1091,12 +1804,14 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               </div>
             )}
 
-            {/* TAB: KEYS */}
-            {adminTab === 'keys' && (
+            {/* =============================================================
+                ADMIN: LICENSE KEYS
+            ============================================================= */}
+            {activeSection === 'admin-keys' && session.role === 'admin' && (
               <div className="space-y-5">
                 <form
                   onSubmit={(e) => handleGenerateKeys('admin', e)}
-                  className="grid gap-3 rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-5 backdrop-blur-xl md:grid-cols-5"
+                  className="grid gap-3 rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl sm:grid-cols-2 lg:grid-cols-5"
                 >
                   <select
                     value={genProdId}
@@ -1115,8 +1830,8 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     max={500}
                     value={genCount}
                     onChange={(e) => setGenCount(e.target.value)}
-                    placeholder="Qty"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3 py-2.5 text-xs text-white"
+                    placeholder="Count"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white"
                   />
                   <input
                     type="number"
@@ -1125,9 +1840,9 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     value={genDays}
                     onChange={(e) => setGenDays(e.target.value)}
                     placeholder="Days"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3 py-2.5 text-xs text-white disabled:opacity-40"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white disabled:opacity-40"
                   />
-                  <label className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-black/40 px-3 py-2.5 text-xs text-[#D1D1D6]">
+                  <label className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-black/40 px-3 py-2.5 text-xs font-medium text-[#D1D1D6]">
                     <input
                       type="checkbox"
                       checked={genLifetime}
@@ -1137,7 +1852,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   </label>
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                    className="btn-sheen rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
                   >
                     Generate Keys
                   </button>
@@ -1172,7 +1887,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       setKeyProductFilter(e.target.value);
                       loadAdminPortal(e.target.value, logFilter);
                     }}
-                    className="rounded-lg border border-white/[0.1] bg-black/60 px-3 py-1.5 text-xs text-white"
+                    className="rounded-xl border border-white/[0.1] bg-black/60 px-3 py-1.5 text-xs text-white"
                   >
                     <option value="">All products</option>
                     {adminProducts.map((p) => (
@@ -1183,15 +1898,15 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   </select>
                 </div>
 
-                <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#08070F]/85 backdrop-blur-xl">
+                <div className="overflow-x-auto rounded-3xl border border-white/[0.08] bg-[#08070F]/88 backdrop-blur-xl">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-white/[0.07] text-[11px] font-semibold text-[#7D7D85] uppercase">
                       <tr>
-                        <th className="px-4 py-3">Key</th>
-                        <th className="px-4 py-3">Product</th>
-                        <th className="px-4 py-3">Owner / HWID</th>
-                        <th className="px-4 py-3">Time</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
+                        <th className="px-4 py-3.5">Key</th>
+                        <th className="px-4 py-3.5">Product</th>
+                        <th className="px-4 py-3.5">Owner / HWID</th>
+                        <th className="px-4 py-3.5">Time</th>
+                        <th className="px-4 py-3.5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.06]">
@@ -1259,13 +1974,15 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                             {k.owner || 'Unclaimed'}
                             {k.hwid ? ` · ${k.hwid.slice(0, 10)}…` : ''}
                           </td>
-                          <td className="px-4 py-3 font-medium tabular-nums text-[#D1D1D6]">{k.label}</td>
+                          <td className="px-4 py-3 font-medium tabular-nums text-[#D1D1D6]">
+                            {k.label}
+                          </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex flex-wrap justify-end gap-1">
                               <button
                                 type="button"
                                 onClick={() => handleKeyAction('admin', k.id, 'resethwid')}
-                                className="rounded border border-white/[0.1] px-2 py-1 text-[10px] hover:border-[#7B3FE4]"
+                                className="rounded-lg border border-white/[0.1] px-2 py-1 text-[10px] hover:border-[#7B3FE4]"
                                 title="Reset HWID"
                               >
                                 <RotateCcw className="h-3 w-3" />
@@ -1273,22 +1990,26 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                               <button
                                 type="button"
                                 onClick={() => handleKeyAction('admin', k.id, 'reset')}
-                                className="rounded border border-white/[0.1] px-2 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
+                                className="rounded-lg border border-white/[0.1] px-2 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
                                 title="Full reset (unbind user, HWID & timer)"
                               >
                                 Reset
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleKeyAction('admin', k.id, 'extend', { days: 7 })}
-                                className="rounded border border-white/[0.1] px-2 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
+                                onClick={() =>
+                                  handleKeyAction('admin', k.id, 'extend', { days: 7 })
+                                }
+                                className="rounded-lg border border-white/[0.1] px-2 py-1 text-[11px] font-medium hover:border-[#7B3FE4]"
                               >
                                 +7d
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleKeyAction('admin', k.id, k.banned ? 'unban' : 'ban')}
-                                className="rounded border border-amber-500/30 px-2 py-1 text-[10px] text-amber-300"
+                                onClick={() =>
+                                  handleKeyAction('admin', k.id, k.banned ? 'unban' : 'ban')
+                                }
+                                className="rounded-lg border border-amber-500/30 px-2 py-1 text-[10px] text-amber-300"
                                 title={k.banned ? 'Unban' : 'Ban'}
                               >
                                 <Ban className="h-3 w-3" />
@@ -1296,7 +2017,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                               <button
                                 type="button"
                                 onClick={() => handleKeyAction('admin', k.id, 'delete')}
-                                className="rounded border border-rose-500/30 px-2 py-1 text-[10px] text-rose-300"
+                                className="rounded-lg border border-rose-500/30 px-2 py-1 text-[10px] text-rose-300"
                                 title="Delete"
                               >
                                 <Trash2 className="h-3 w-3" />
@@ -1311,19 +2032,21 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               </div>
             )}
 
-            {/* TAB: RESELLERS */}
-            {adminTab === 'resellers' && (
+            {/* =============================================================
+                ADMIN: RESELLERS
+            ============================================================= */}
+            {activeSection === 'admin-resellers' && session.role === 'admin' && (
               <div className="space-y-5">
                 <form
                   onSubmit={handleCreateReseller}
-                  className="grid gap-3 rounded-2xl border border-white/[0.08] bg-[#08070F]/80 p-5 backdrop-blur-xl md:grid-cols-5"
+                  className="grid gap-3 rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-5 backdrop-blur-xl md:grid-cols-5"
                 >
                   <input
                     required
                     value={newResUser}
                     onChange={(e) => setNewResUser(e.target.value)}
                     placeholder="Reseller username"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3 py-2.5 text-xs text-white"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white"
                   />
                   <input
                     required
@@ -1331,7 +2054,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     value={newResPass}
                     onChange={(e) => setNewResPass(e.target.value)}
                     placeholder="Password (6+)"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3 py-2.5 text-xs text-white"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white"
                   />
                   <select
                     value={newResProd}
@@ -1349,11 +2072,11 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     value={newResCredits}
                     onChange={(e) => setNewResCredits(e.target.value)}
                     placeholder="Credits (-1 = inf)"
-                    className="rounded-xl border border-white/[0.1] bg-black/50 px-3 py-2.5 text-xs text-white"
+                    className="rounded-xl border border-white/[0.1] bg-black/55 px-3 py-2.5 text-xs text-white"
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                    className="btn-sheen rounded-xl bg-[#7B3FE4] py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]"
                   >
                     Create Reseller
                   </button>
@@ -1363,7 +2086,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   {adminResellers.map((r) => (
                     <div
                       key={r.id}
-                      className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-4"
+                      className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#08070F]/88 p-4"
                     >
                       <div>
                         <p className="font-display text-sm font-bold text-white">{r.username}</p>
@@ -1378,10 +2101,12 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               </div>
             )}
 
-            {/* TAB: USERS & AUDIT LOGS */}
-            {adminTab === 'logs' && (
+            {/* =============================================================
+                ADMIN: USERS & AUDIT LOGS
+            ============================================================= */}
+            {activeSection === 'admin-logs' && session.role === 'admin' && (
               <div className="grid gap-6 lg:grid-cols-12">
-                <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 lg:col-span-5">
+                <div className="rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-5 lg:col-span-5">
                   <div className="mb-4 flex items-center gap-2">
                     <Users className="h-4 w-4 text-[#A77BFF]" />
                     <h3 className="font-display text-sm font-bold text-white">
@@ -1408,7 +2133,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 lg:col-span-7">
+                <div className="rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-5 lg:col-span-7">
                   <div className="mb-4 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Terminal className="h-4 w-4 text-[#A77BFF]" />
@@ -1420,7 +2145,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         setLogFilter(e.target.value);
                         loadAdminPortal(keyProductFilter, e.target.value);
                       }}
-                      className="rounded-lg border border-white/[0.1] bg-black/60 px-2.5 py-1 text-xs text-white"
+                      className="rounded-xl border border-white/[0.1] bg-black/60 px-2.5 py-1 text-xs text-white"
                     >
                       <option value="">All events</option>
                       {logTypes.map((t) => (
@@ -1442,7 +2167,8 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                           <span className="text-[#6E6E77]">{fmtDate(l.ts)}</span>
                         </div>
                         <p className="mt-1 text-[#A1A1AA]">
-                          {l.actor_type}:{l.actor} {l.ip ? `· ${l.ip}` : ''} {l.detail ? `· ${l.detail}` : ''}
+                          {l.actor_type}:{l.actor} {l.ip ? `· ${l.ip}` : ''}{' '}
+                          {l.detail ? `· ${l.detail}` : ''}
                         </p>
                       </div>
                     ))}
@@ -1451,10 +2177,12 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               </div>
             )}
 
-            {/* TAB: LOADER BUILD & PINNEDKEYS.H FOR KETAMINE.WIN */}
-            {adminTab === 'loader' && (
+            {/* =============================================================
+                ADMIN: LOADER BUILD & PINNEDKEYS.H
+            ============================================================= */}
+            {activeSection === 'admin-loader' && session.role === 'admin' && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-6 backdrop-blur-xl">
+                <div className="rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-6 backdrop-blur-xl">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center gap-2 text-[#A77BFF]">
@@ -1486,7 +2214,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       <button
                         type="button"
                         onClick={downloadPinnedHeader}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B3FE4] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#8B52F2]"
+                        className="btn-sheen inline-flex items-center gap-1.5 rounded-xl bg-[#7B3FE4] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#8B52F2]"
                       >
                         <Download className="h-3.5 w-3.5" />
                         <span>Download PinnedKeys.h</span>
@@ -1494,49 +2222,41 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     </div>
                   </div>
 
-                  <pre className="mt-4 max-h-64 overflow-x-auto rounded-xl border border-white/[0.07] bg-black/60 p-4 font-mono text-[11px] text-[#D1D1D6]">
+                  <pre className="mt-4 max-h-64 overflow-x-auto rounded-2xl border border-white/[0.07] bg-black/60 p-4 font-mono text-[11px] text-[#D1D1D6]">
                     {pinnedHeader}
                   </pre>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-6 backdrop-blur-xl">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-white/[0.08] bg-[#08070F]/88 p-6 backdrop-blur-xl">
                   <div>
                     <h3 className="font-display text-base font-bold text-white">
                       KetamineLoader.exe Build
                     </h3>
                     <p className="mt-1 text-xs text-[#8E8E93]">
-                      Upload your production loader compiled with the PinnedKeys.h above (stored in
-                      PostgreSQL so it persists across Square Cloud deploys).
+                      Upload your compiled loader binary to serve directly from{' '}
+                      <code className="font-mono text-[#D6C2FF]">/download/loader</code>.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2.5">
-                    <a
-                      href="/download/loader"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] px-4 py-2.5 text-xs font-semibold text-white hover:border-[#7B3FE4]"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Download Current</span>
-                    </a>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#7B3FE4] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]">
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>Upload New Loader</span>
-                      <input
-                        type="file"
-                        accept=".exe"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleLoaderUpload(f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
+
+                  <label className="btn-sheen inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#7B3FE4] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#8B52F2]">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Upload KetamineLoader.exe</span>
+                    <input
+                      type="file"
+                      accept=".exe"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleLoaderUpload(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
             )}
           </div>
-        )}
+        </div>
       </div>
     </section>
   );
