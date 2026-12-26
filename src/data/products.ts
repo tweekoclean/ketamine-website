@@ -15,8 +15,20 @@ export interface ProductPlan {
   name: string;
   duration: string;
   price: string;
+  numericPrice: number;
+  perDay: string;
   highlight?: boolean;
   badge?: string;
+}
+
+export interface ProductFeatureGroup {
+  category: 'Aimbot' | 'Visuals' | 'Misc';
+  items: string[];
+}
+
+export interface ProductGalleryItem {
+  src: string;
+  label: string;
 }
 
 export interface Product {
@@ -26,12 +38,16 @@ export interface Product {
   subtitle: string;
   tagline: string;
   description: string;
-  /** Official game banner edited via dark editorial grading */
   banner: string;
   bannerPosition?: string;
+  gallery: ProductGalleryItem[];
   version: string;
   status: 'online' | 'updating';
   statusLabel: string;
+  os: string;
+  cpu: string;
+  antiCheat: string;
+  displayMode: string;
   architecture: string;
   lastUpdate: string;
   latency: string;
@@ -40,6 +56,7 @@ export interface Product {
   clientWindowTitle: string;
   miniMetrics: { label: string; value: string }[];
   toggles: SoftwareToggle[];
+  featureGroups: ProductFeatureGroup[];
   plans: ProductPlan[];
   highlights: string[];
 }
@@ -52,19 +69,28 @@ export const PRODUCTS: Product[] = [
     name: 'ROB RUN',
     shortName: 'Rob Run',
     subtitle: 'Extraction & Precision Module',
-    tagline: 'Clean route awareness, objective tracking, and calibrated precision for extraction runs.',
+    tagline: 'Smooth legit aimbot, full player ESP, extraction radar, and instant color presets in one clean menu.',
     description:
-      'Engineered specifically for ROB RUN. Delivers an ultra-lightweight native overlay with sub-millisecond response, instant cloud profile sync, and rock-solid stability with zero frame drops.',
+      'Smooth legit-looking aimbot, full player ESP, skeleton overlay, extraction radar, and instant color presets organized in one minimalist menu. Updated after every Rob Run patch with instant delivery.',
     banner: '/images/banner-rob-run.jpg',
     bannerPosition: 'center 30%',
+    gallery: [
+      { src: '/images/banner-rob-run.jpg', label: 'Rob Run Banner' },
+      { src: '/images/menu-main.png', label: 'Ketamine Menu' },
+      { src: '/images/menu-preview.png', label: 'Live ESP Preview' },
+    ],
     version: 'v3.4.2',
     status: 'online',
-    statusLabel: 'Online',
+    statusLabel: 'Undetected',
+    os: 'Windows 10 & 11 (all versions)',
+    cpu: 'AMD & Intel',
+    antiCheat: 'Kernel Protected',
+    displayMode: 'Borderless & Windowed',
     architecture: 'Windows 10 / 11 x64',
     lastUpdate: 'Updated 4h ago',
     latency: '0.19 ms',
     fpsImpact: '< 0.4%',
-    compatibility: ['Steam (x64)', 'Windows 10 & 11', 'Intel & AMD', 'Fullscreen & Borderless'],
+    compatibility: ['Steam (x64)', 'Windows 10 & 11', 'Intel & AMD', 'Borderless & Windowed'],
     clientWindowTitle: 'ketamine://rob-run/core',
     miniMetrics: [
       { label: 'Sync', value: '240 Hz' },
@@ -72,10 +98,53 @@ export const PRODUCTS: Product[] = [
       { label: 'Build', value: 'v3.4.2' },
     ],
     highlights: [
-      'Ultra-light external overlay with zero noticeable FPS impact',
-      'Clean extraction point, item, and distance indicators',
-      'Ready-to-use profiles stored and synced in the cloud',
-      'Instant activation in seconds via Ketamine Loader',
+      'Works on Windows 10 & 11, AMD and Intel.',
+      'Instant license key delivered right after checkout.',
+      'Updated automatically after every game patch.',
+      '24/7 setup & config support in our Discord.',
+    ],
+    featureGroups: [
+      {
+        category: 'Aimbot',
+        items: [
+          'Enable Aimbot',
+          'Visible Check',
+          'Draw FOV Circle',
+          'Adjustable Smoothing',
+          'Target Bone Selector',
+          'Dynamic Recoil Control',
+          'Custom Aim Hotkey',
+          'Team & Dead Check',
+          'Prediction Tuning',
+          'Max Distance Cap',
+        ],
+      },
+      {
+        category: 'Visuals',
+        items: [
+          'Player ESP',
+          'Corner & Full Box',
+          'Full Skeleton',
+          'Health Bar & HP Text',
+          'Snaplines',
+          'Distance Telemetry',
+          'Extraction Point Markers',
+          'High-Value Loot Filter',
+          'Adjustable Line Thickness',
+          'Custom ESP Colors',
+          'One-Click Color Presets',
+          'Watermark Toggle',
+        ],
+      },
+      {
+        category: 'Misc',
+        items: [
+          'Cloud Config Profiles',
+          'Instant Config Share Codes',
+          'Custom Menu Hotkey (INSERT)',
+          'Quick Unload / Safe Exit',
+        ],
+      },
     ],
     toggles: [
       {
@@ -115,25 +184,48 @@ export const PRODUCTS: Product[] = [
         defaultEnabled: false,
       },
       {
-        id: 'rr-stream',
-        label: 'Stream-Proof Mode',
+        id: 'rr-cloud',
+        label: 'Cloud Config Sync',
         category: 'System',
-        description: 'Completely hidden from recordings and livestreams.',
+        description: 'Saves and loads your custom presets automatically.',
         defaultEnabled: true,
       },
     ],
     plans: [
-      { id: 'rr-day', name: 'Daily', duration: '24 hours', price: '$4.99' },
-      { id: 'rr-week', name: 'Weekly', duration: '7 days', price: '$14.99' },
+      {
+        id: 'rr-day',
+        name: '1 Day',
+        duration: '24 hours',
+        price: '$4.99',
+        numericPrice: 4.99,
+        perDay: '$4.99 / day',
+      },
+      {
+        id: 'rr-week',
+        name: '1 Week',
+        duration: '7 days',
+        price: '$14.99',
+        numericPrice: 14.99,
+        perDay: '$2.14 / day',
+      },
       {
         id: 'rr-month',
-        name: 'Monthly',
+        name: '1 Month',
         duration: '30 days',
         price: '$29.99',
+        numericPrice: 29.99,
+        perDay: '$1.00 / day',
         highlight: true,
-        badge: 'Recommended',
+        badge: 'Popular',
       },
-      { id: 'rr-life', name: 'Lifetime', duration: 'Permanent', price: '$79.99' },
+      {
+        id: 'rr-life',
+        name: 'Lifetime',
+        duration: 'One-time payment',
+        price: '$79.99',
+        numericPrice: 79.99,
+        perDay: 'One-time payment',
+      },
     ],
   },
   {
@@ -141,14 +233,23 @@ export const PRODUCTS: Product[] = [
     name: 'FORTNITE',
     shortName: 'Fortnite',
     subtitle: 'Competitive DX11 / DX12 Suite',
-    tagline: 'Consistent precision, native rendering, and tournament-grade stability.',
+    tagline: 'Humanized aimbot, full skeleton ESP, weapon config profiles, and native DX11/DX12 performance.',
     description:
-      'Built to run natively across DirectX 11, DirectX 12, and Performance Mode. Minimalist control surface with per-weapon calibration and automatic cloud updates for every Epic patch.',
+      'Humanized competitive aimbot, full corner & skeleton ESP, ballistic prediction, and weapon-specific profiles in one clean menu. Runs natively on DirectX 11, DirectX 12, and Performance Mode with automatic patch updates.',
     banner: '/images/banner-fortnite.jpg',
     bannerPosition: 'center center',
+    gallery: [
+      { src: '/images/banner-fortnite.jpg', label: 'Fortnite Banner' },
+      { src: '/images/menu-main.png', label: 'Ketamine Menu' },
+      { src: '/images/menu-preview.png', label: 'Live ESP Preview' },
+    ],
     version: 'v5.8.1',
     status: 'online',
-    statusLabel: 'Online',
+    statusLabel: 'Undetected',
+    os: 'Windows 10 & 11 (all versions)',
+    cpu: 'AMD & Intel',
+    antiCheat: 'EAC & BattlEye',
+    displayMode: 'Borderless & Windowed',
     architecture: 'DX11 / DX12 / Performance',
     lastUpdate: 'Updated 2h ago',
     latency: '0.16 ms',
@@ -161,10 +262,54 @@ export const PRODUCTS: Product[] = [
       { label: 'Build', value: 'v5.8.1' },
     ],
     highlights: [
-      'Full support for DirectX 11, DirectX 12, and Performance Mode',
-      'Humanized precision curves calibrated per weapon class',
-      'Minimalist player, build, and rarity visual filters',
-      'Competitive cloud configs synced across sessions',
+      'Works on Windows 10 & 11, AMD and Intel.',
+      'Native DX11, DX12, and Performance Mode support.',
+      'Updated automatically after every Fortnite patch.',
+      '24/7 setup & config support in our Discord.',
+    ],
+    featureGroups: [
+      {
+        category: 'Aimbot',
+        items: [
+          'Smooth Legit Aimbot',
+          'Visible Check',
+          'Draw FOV Circle',
+          'Weapon-Class Profiles',
+          'Ballistic Projectile Prediction',
+          'Humanized Smoothing Curve',
+          'Target Bone Priority',
+          'Close-Range Trigger Mode',
+          'Controller & Mouse Support',
+          'Knock / Team Filter',
+          'Max Aim Distance',
+        ],
+      },
+      {
+        category: 'Visuals',
+        items: [
+          'Player ESP',
+          'Corner & 2D Box',
+          'Full Skeleton Overlay',
+          'Health & Shield Bars',
+          'Distance & Platform Tag',
+          'Snaplines',
+          'Weapon & Rarity Filter',
+          'Chest & Supply Drop ESP',
+          'Vehicle Indicators',
+          'Custom Thickness & Distance',
+          'All White / Purple / Cyan Presets',
+          'Live 3D Preview Model',
+        ],
+      },
+      {
+        category: 'Misc',
+        items: [
+          'Cloud Config Profiles',
+          'Shareable Preset Codes',
+          'Zero-Drop External Render',
+          'Instant Panic / Unload Key',
+        ],
+      },
     ],
     toggles: [
       {
@@ -212,17 +357,40 @@ export const PRODUCTS: Product[] = [
       },
     ],
     plans: [
-      { id: 'fn-day', name: 'Daily', duration: '24 hours', price: '$5.99' },
-      { id: 'fn-week', name: 'Weekly', duration: '7 days', price: '$17.99' },
+      {
+        id: 'fn-day',
+        name: '1 Day',
+        duration: '24 hours',
+        price: '$5.99',
+        numericPrice: 5.99,
+        perDay: '$5.99 / day',
+      },
+      {
+        id: 'fn-week',
+        name: '1 Week',
+        duration: '7 days',
+        price: '$17.99',
+        numericPrice: 17.99,
+        perDay: '$2.57 / day',
+      },
       {
         id: 'fn-month',
-        name: 'Monthly',
+        name: '1 Month',
         duration: '30 days',
         price: '$34.99',
+        numericPrice: 34.99,
+        perDay: '$1.17 / day',
         highlight: true,
-        badge: 'Recommended',
+        badge: 'Popular',
       },
-      { id: 'fn-life', name: 'Lifetime', duration: 'Permanent', price: '$89.99' },
+      {
+        id: 'fn-life',
+        name: 'Lifetime',
+        duration: 'One-time payment',
+        price: '$89.99',
+        numericPrice: 89.99,
+        perDay: 'One-time payment',
+      },
     ],
   },
   {
@@ -230,19 +398,28 @@ export const PRODUCTS: Product[] = [
     name: 'RAINBOW SIX SIEGE',
     shortName: 'R6 Siege',
     subtitle: 'High-Precision Tactical Module',
-    tagline: 'Surgical operator, gadget, and angle awareness built for close-quarters combat.',
+    tagline: 'Surgical CQB aimbot, operator & gadget ESP, recoil control, and clean Vulkan/DX12 overlay.',
     description:
-      'Designed for maximum visual discretion and rock-solid ranked stability. Live operator and gadget telemetry paired with fine micro-calibration tuned for every weapon class.',
+      'Surgical close-quarters aimbot, full operator & gadget ESP, progressive recoil stabilization, and real-time skeleton preview in one clean dark menu. Built for DirectX 12 and Vulkan with rapid seasonal patch updates.',
     banner: '/images/banner-r6-siege.jpg',
     bannerPosition: 'center 22%',
+    gallery: [
+      { src: '/images/banner-r6-siege.jpg', label: 'Rainbow Six Siege Banner' },
+      { src: '/images/menu-main.png', label: 'Ketamine Menu' },
+      { src: '/images/menu-preview.png', label: 'Live ESP Preview' },
+    ],
     version: 'v4.2.0',
     status: 'online',
-    statusLabel: 'Online',
+    statusLabel: 'Undetected',
+    os: 'Windows 10 & 11 (all versions)',
+    cpu: 'AMD & Intel',
+    antiCheat: 'BattlEye',
+    displayMode: 'Borderless & Windowed',
     architecture: 'DirectX 12 & Vulkan',
     lastUpdate: 'Updated 3h ago',
     latency: '0.14 ms',
     fpsImpact: '< 0.2%',
-    compatibility: ['Ubisoft Connect & Steam', 'DX12 & Vulkan', 'Windows 10 & 11', 'Up to 360 Hz'],
+    compatibility: ['Ubisoft Connect & Steam', 'DX12 & Vulkan', 'Windows 10 & 11', 'Borderless & Windowed'],
     clientWindowTitle: 'ketamine://r6-siege/tactical',
     miniMetrics: [
       { label: 'Engine', value: 'Vulkan' },
@@ -250,10 +427,53 @@ export const PRODUCTS: Product[] = [
       { label: 'Build', value: 'v4.2.0' },
     ],
     highlights: [
-      'Discreet operator, health, and gadget identification across the map',
-      'Fine micro-calibration engineered for tight CQB angles',
-      'Instant panic hotkey and stream-proof capture protection',
-      'Rapid updates tracking every seasonal operation',
+      'Works on Windows 10 & 11, AMD and Intel.',
+      'Full Ubisoft Connect, Steam, DX12 & Vulkan support.',
+      'Updated rapidly after every seasonal operation patch.',
+      '24/7 setup & config support in our Discord.',
+    ],
+    featureGroups: [
+      {
+        category: 'Aimbot',
+        items: [
+          'CQB Micro-Aimbot',
+          'Visible Check',
+          'Draw FOV Circle',
+          'Progressive Recoil Control',
+          'Head / Neck / Chest Bone Lock',
+          'Legit Smoothing Scale',
+          'ADS-Only Activation',
+          'Team & Dead Check',
+          'Per-Weapon Tuning',
+          'Custom Hold / Toggle Key',
+        ],
+      },
+      {
+        category: 'Visuals',
+        items: [
+          'Operator ESP',
+          'Corner & Full Box',
+          'Full Skeleton & Head Dot',
+          'Health Bar & HP Text',
+          'Distance & Operator Name',
+          'Snaplines',
+          'Camera & Drone Scanner',
+          'Trap & Gadget ESP',
+          'Adjustable Line Thickness',
+          'Custom Color Palette',
+          'All White / Purple / Cyan Presets',
+          'Live 3D Preview Window',
+        ],
+      },
+      {
+        category: 'Misc',
+        items: [
+          'Cloud Config Profiles',
+          'Instant Profile Sync',
+          'Custom Menu Toggle (INSERT)',
+          'One-Key Safe Pause',
+        ],
+      },
     ],
     toggles: [
       {
@@ -301,17 +521,40 @@ export const PRODUCTS: Product[] = [
       },
     ],
     plans: [
-      { id: 'r6-day', name: 'Daily', duration: '24 hours', price: '$6.99' },
-      { id: 'r6-week', name: 'Weekly', duration: '7 days', price: '$19.99' },
+      {
+        id: 'r6-day',
+        name: '1 Day',
+        duration: '24 hours',
+        price: '$6.99',
+        numericPrice: 6.99,
+        perDay: '$6.99 / day',
+      },
+      {
+        id: 'r6-week',
+        name: '1 Week',
+        duration: '7 days',
+        price: '$19.99',
+        numericPrice: 19.99,
+        perDay: '$2.86 / day',
+      },
       {
         id: 'r6-month',
-        name: 'Monthly',
+        name: '1 Month',
         duration: '30 days',
         price: '$39.99',
+        numericPrice: 39.99,
+        perDay: '$1.33 / day',
         highlight: true,
-        badge: 'Recommended',
+        badge: 'Popular',
       },
-      { id: 'r6-life', name: 'Lifetime', duration: 'Permanent', price: '$99.99' },
+      {
+        id: 'r6-life',
+        name: 'Lifetime',
+        duration: 'One-time payment',
+        price: '$99.99',
+        numericPrice: 99.99,
+        perDay: 'One-time payment',
+      },
     ],
   },
 ];
@@ -325,7 +568,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'How do I purchase?',
     answer:
-      'Choose your title (Rob Run, Fortnite, or Rainbow Six Siege), click "View product" to select a license tier, and complete your order through our official Discord server (discord.gg/ketamine) with automated key delivery.',
+      'Choose your title (Rob Run, Fortnite, or Rainbow Six Siege), select your preferred plan on the product page, and complete your order through our official Discord server with automated key delivery.',
   },
   {
     question: 'How does activation work?',
@@ -340,7 +583,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'How do I get support?',
     answer:
-      'Our technical support team operates daily via dedicated tickets in discord.gg/ketamine, assisting with first-time setup, cloud profile tuning, and system compatibility.',
+      'Our technical support team operates daily via dedicated tickets in our Discord, assisting with first-time setup, cloud profile tuning, and system compatibility.',
   },
   {
     question: 'How do updates work?',
@@ -363,7 +606,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     game: 'Fortnite',
     version: 'v5.8.1',
     date: 'Today, 16:40',
-    note: 'DirectX 12 render pipeline optimized, bringing overlay latency down to 0.16 ms.',
+    note: 'DirectX 12 render pipeline optimized for smoother overlay frame pacing.',
   },
   {
     id: 'c2',

@@ -6,39 +6,60 @@ import { Navbar, type AppRoute } from './components/Navbar';
 import { AppleScrollStage } from './components/AppleScrollStage';
 import { StatsBar } from './components/StatsBar';
 import { ProductsSection } from './components/ProductsSection';
+import { ProductDetailPage } from './components/ProductDetailPage';
 import { StatusPage } from './components/StatusPage';
 import { KetamineDashboard } from './components/KetamineDashboard';
 import { FeaturesSection } from './components/FeaturesSection';
 import { FaqSection } from './components/FaqSection';
 import { Footer } from './components/Footer';
-import { ProductModal } from './components/ProductModal';
 import { LegalModal, type LegalDocType } from './components/LegalModal';
-import type { Product } from './data/products';
+import { PRODUCTS, type Product } from './data/products';
 
 type PortalMode = 'login' | 'register' | 'admin' | 'reseller';
+type PageView = AppRoute | 'product';
 
-function resolveRouteFromPath(pathname: string): { route: AppRoute; portalMode: PortalMode } {
-  if (pathname === '/status') return { route: 'status', portalMode: 'login' };
-  if (pathname.startsWith('/admin')) return { route: 'dashboard', portalMode: 'admin' };
-  if (pathname.startsWith('/reseller')) return { route: 'dashboard', portalMode: 'reseller' };
-  if (pathname === '/register') return { route: 'dashboard', portalMode: 'register' };
-  if (pathname === '/dashboard' || pathname === '/login') {
-    return { route: 'dashboard', portalMode: 'login' };
+function resolveRouteFromPath(pathname: string): {
+  view: PageView;
+  portalMode: PortalMode;
+  productSlug: string | null;
+} {
+  if (pathname === '/status') {
+    return { view: 'status', portalMode: 'login', productSlug: null };
   }
-  return { route: 'home', portalMode: 'login' };
+  if (pathname.startsWith('/admin')) {
+    return { view: 'dashboard', portalMode: 'admin', productSlug: null };
+  }
+  if (pathname.startsWith('/reseller')) {
+    return { view: 'dashboard', portalMode: 'reseller', productSlug: null };
+  }
+  if (pathname === '/register') {
+    return { view: 'dashboard', portalMode: 'register', productSlug: null };
+  }
+  if (pathname === '/dashboard' || pathname === '/login') {
+    return { view: 'dashboard', portalMode: 'login', productSlug: null };
+  }
+  if (pathname.startsWith('/product/')) {
+    const slug = pathname.slice('/product/'.length).replace(/\/+$/, '');
+    const found = PRODUCTS.find((p) => p.id === slug);
+    if (found) {
+      return { view: 'product', portalMode: 'login', productSlug: found.id };
+    }
+  }
+  return { view: 'home', portalMode: 'login', productSlug: null };
 }
 
-function getTransitionLabel(route: AppRoute): string {
-  if (route === 'status') return 'Loading Live Status';
-  if (route === 'dashboard') return 'Opening Portal';
+function getTransitionLabel(view: PageView, productName?: string): string {
+  if (view === 'status') return 'Loading Live Status';
+  if (view === 'dashboard') return 'Opening Portal';
+  if (view === 'product') return productName ? `Loading ${productName}` : 'Loading Product';
   return 'Loading Store';
 }
 
 export default function App() {
   const initial = resolveRouteFromPath(window.location.pathname);
-  const [route, setRoute] = useState<AppRoute>(initial.route);
+  const [view, setView] = useState<PageView>(initial.view);
   const [portalMode, setPortalMode] = useState<PortalMode>(initial.portalMode);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [productSlug, setProductSlug] = useState<string | null>(initial.productSlug);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
 
   const [loader, setLoader] = useState<{
@@ -73,8 +94,9 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       const resolved = resolveRouteFromPath(window.location.pathname);
-      setRoute(resolved.route);
+      setView(resolved.view);
       setPortalMode(resolved.portalMode);
+      setProductSlug(resolved.productSlug);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -84,7 +106,7 @@ export default function App() {
     const path = next === 'home' ? '/' : `/${next}`;
     const url = hash ? `${path}${hash}` : path;
 
-    if (next === route && next === 'home') {
+    if (next === view && next === 'home') {
       if (window.location.hash !== (hash ?? '')) {
         window.history.pushState({}, '', url);
       }
@@ -97,7 +119,7 @@ export default function App() {
       return;
     }
 
-    if (next === route) return;
+    if (next === view) return;
 
     clearTimers();
     setLoader({
@@ -108,7 +130,8 @@ export default function App() {
 
     const swapId = window.setTimeout(() => {
       window.history.pushState({}, '', url);
-      setRoute(next);
+      setView(next);
+      setProductSlug(null);
       if (next === 'dashboard') setPortalMode('login');
       window.scrollTo({ top: 0, behavior: 'auto' });
 
@@ -127,53 +150,96 @@ export default function App() {
     timersRef.current.push(swapId, hideId);
   };
 
+  const openProductPage = (product: Product) => {
+    if (view === 'product' && productSlug === product.id) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    clearTimers();
+    setLoader({
+      visible: true,
+      mode: 'transition',
+      label: getTransitionLabel('product', product.shortName),
+    });
+
+    const swapId = window.setTimeout(() => {
+      window.history.pushState({}, '', `/product/${product.id}`);
+      setView('product');
+      setProductSlug(product.id);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }, 200);
+
+    const hideId = window.setTimeout(() => {
+      setLoader((prev) => ({ ...prev, visible: false }));
+    }, 460);
+
+    timersRef.current.push(swapId, hideId);
+  };
+
+  const activeProduct = PRODUCTS.find((p) => p.id === productSlug) ?? PRODUCTS[0];
+  const navbarRoute: AppRoute = view === 'product' ? 'home' : view;
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen bg-[#040308] text-[#F5F5F7]">
         <PageLoader visible={loader.visible} mode={loader.mode} label={loader.label} />
         <StudioBackdrop />
-        <Navbar currentRoute={route} onNavigate={navigate} />
+        <Navbar currentRoute={navbarRoute} onNavigate={navigate} />
 
-        {route === 'dashboard' && (
+        {view === 'dashboard' && (
           <main className="relative z-10">
             <KetamineDashboard initialAuthMode={portalMode} />
           </main>
         )}
 
-        {route === 'status' && (
+        {view === 'status' && (
           <>
             <main className="relative z-10">
-              <StatusPage
-                onBackHome={() => navigate('home')}
-                onSelectProduct={setSelectedProduct}
-              />
+              <StatusPage onBackHome={() => navigate('home')} onSelectProduct={openProductPage} />
             </main>
             <Footer
               onNavigate={navigate}
-              onSelectProduct={setSelectedProduct}
+              onSelectProduct={openProductPage}
               onOpenLegal={setLegalDoc}
             />
           </>
         )}
 
-        {route === 'home' && (
+        {view === 'product' && (
+          <>
+            <main className="relative z-10">
+              <ProductDetailPage
+                product={activeProduct}
+                onNavigate={navigate}
+                onSelectProduct={openProductPage}
+              />
+            </main>
+            <Footer
+              onNavigate={navigate}
+              onSelectProduct={openProductPage}
+              onOpenLegal={setLegalDoc}
+            />
+          </>
+        )}
+
+        {view === 'home' && (
           <>
             <main className="relative z-10">
               <AppleScrollStage />
               <StatsBar />
-              <ProductsSection onSelectProduct={setSelectedProduct} />
+              <ProductsSection onSelectProduct={openProductPage} />
               <FeaturesSection />
               <FaqSection />
             </main>
             <Footer
               onNavigate={navigate}
-              onSelectProduct={setSelectedProduct}
+              onSelectProduct={openProductPage}
               onOpenLegal={setLegalDoc}
             />
           </>
         )}
 
-        <ProductModal product={selectedProduct} onClose={() => setSelectedProduct(null)} />
         <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
       </div>
     </MotionConfig>
