@@ -202,6 +202,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
   // Member portal state (available to ALL roles)
   const [userProducts, setUserProducts] = useState<UserProduct[]>([]);
   const [hasLoader, setHasLoader] = useState(false);
+  const [canDownloadLoader, setCanDownloadLoader] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
 
   // Admin portal state
@@ -255,10 +256,15 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
   };
 
   const loadUserPortal = useCallback(async () => {
-    const data = await apiJson<{ products: UserProduct[]; has_loader: boolean }>('/api/user/dashboard');
+    const data = await apiJson<{
+      products: UserProduct[];
+      has_loader: boolean;
+      can_download_loader?: boolean;
+    }>('/api/user/dashboard');
     if (data.ok) {
       setUserProducts(data.products || []);
       setHasLoader(Boolean(data.has_loader));
+      setCanDownloadLoader(Boolean(data.can_download_loader));
     }
   }, []);
 
@@ -346,6 +352,39 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
   useEffect(() => {
     refreshSession(true);
   }, [refreshSession]);
+
+  // Support clicking the email verification button (?code=123456&email=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paramCode = (params.get('code') || '').replace(/\D/g, '').slice(0, 6);
+    const paramEmail = (params.get('email') || '').trim();
+    if (paramCode || paramEmail) {
+      setAuthMode('register');
+      if (paramEmail) setEmail(paramEmail);
+      if (paramCode) {
+        setEmailCode(paramCode);
+        setCodeSent(true);
+        navigator.clipboard?.writeText(paramCode).catch(() => {});
+        setNotice({ kind: 'ok', text: `Verification code ${paramCode} filled & copied!` });
+      }
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  // Keep UI synchronized with the 15-minute session expiration
+  useEffect(() => {
+    if (!session) return;
+    const id = window.setInterval(async () => {
+      const me = await apiJson<{ session: SessionInfo | null }>('/api/auth/me').catch(() => null);
+      if (me?.ok && !me.session) {
+        setSession(null);
+        setUserProducts([]);
+        setCanDownloadLoader(false);
+        setNotice({ kind: 'err', text: 'Your 15-minute session expired. Please sign in again.' });
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [session]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -818,9 +857,17 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       <input
                         type="text"
                         inputMode="numeric"
-                        maxLength={6}
+                        autoComplete="one-time-code"
                         required
                         value={emailCode}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData.getData('text');
+                          const digits = pasted.replace(/\D/g, '').slice(0, 6);
+                          if (digits) {
+                            e.preventDefault();
+                            setEmailCode(digits);
+                          }
+                        }}
                         onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="6-digit code from email"
                         className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3.5 pl-9 font-mono text-sm tracking-[0.2em] text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
@@ -1164,7 +1211,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     </div>
 
                     <div className="flex flex-wrap gap-2.5">
-                      {hasLoader && (
+                      {hasLoader && canDownloadLoader && (
                         <a
                           href="/download/loader"
                           className="btn-sheen inline-flex items-center gap-2 rounded-xl bg-[#7B3FE4] px-4 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(123,63,228,0.4)] hover:bg-[#8B52F2]"
@@ -1200,11 +1247,18 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     </p>
                   </div>
                   <div className="rounded-2xl border border-white/[0.08] bg-[#08070F]/85 p-5 backdrop-blur-xl">
-                    <p className="text-xs font-medium text-[#8E8E9A]">Loader Status</p>
-                    <p className="mt-2 flex items-center gap-2 font-display text-2xl font-bold text-emerald-400">
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                      Ready
-                    </p>
+                    <p className="text-xs font-medium text-[#8E8E9A]">Loader Access</p>
+                    {canDownloadLoader ? (
+                      <p className="mt-2 flex items-center gap-2 font-display text-2xl font-bold text-emerald-400">
+                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                        Unlocked
+                      </p>
+                    ) : (
+                      <p className="mt-2 flex items-center gap-2 font-display text-2xl font-bold text-amber-300">
+                        <Lock className="h-5 w-5" />
+                        License Required
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1325,7 +1379,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       </p>
                     </div>
 
-                    {hasLoader ? (
+                    {hasLoader && canDownloadLoader ? (
                       <a
                         href="/download/loader"
                         className="btn-sheen inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#7B3FE4] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_32px_rgba(123,63,228,0.45)] hover:bg-[#8B52F2]"
@@ -1333,6 +1387,11 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         <Download className="h-4 w-4" />
                         <span>Download Loader</span>
                       </a>
+                    ) : !canDownloadLoader ? (
+                      <div className="inline-flex shrink-0 items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-3 text-xs font-semibold text-amber-200">
+                        <Lock className="h-4 w-4 text-amber-300" />
+                        <span>Active License Required</span>
+                      </div>
                     ) : (
                       <span className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2.5 text-xs text-[#8E8E9A]">
                         Build uploading soon

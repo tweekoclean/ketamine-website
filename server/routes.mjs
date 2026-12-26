@@ -311,28 +311,50 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     }
   });
 
-  router.get('/download/loader', async (req, res) => {
+  async function hasActiveLicense(session) {
+    if (!session) return false;
+    const member = await resolveMemberUser(session, { createIfMissing: false });
+    if (!member) return false;
+    const products = await services.userProducts(member.id);
+    return products.some((p) => p.key_status === 'active');
+  }
+
+  router.get('/download/loader', requireDb, requireAuth, async (req, res) => {
     try {
-      if (db.isDbReady()) {
-        const latest = await db.query(
-          'SELECT filename, data FROM loader_builds ORDER BY id DESC LIMIT 1'
+      const activeLicense = await hasActiveLicense(req.ketSession);
+      const allowed = activeLicense || req.ketSession.role === 'admin';
+      if (!allowed) {
+        res.status(403).json({
+          ok: false,
+          error: 'An active license is required to download KetamineLoader.exe',
+        });
+        return;
+      }
+
+      const latest = await db.query(
+        'SELECT filename, data FROM loader_builds ORDER BY id DESC LIMIT 1'
+      );
+      if (latest.rows[0]) {
+        await db.logEvent('loader_file_download', {
+          actorType: req.ketSession.role,
+          actor: req.ketSession.username,
+          ip: getIp(req),
+        });
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="${latest.rows[0].filename || 'KetamineLoader.exe'}"`
         );
-        if (latest.rows[0]) {
-          await db.logEvent('loader_file_download', { ip: getIp(req) });
-          res.setHeader('Content-Type', 'application/octet-stream');
-          res.setHeader(
-            'Content-Disposition',
-            `attachment; filename="${latest.rows[0].filename || 'KetamineLoader.exe'}"`
-          );
-          res.send(latest.rows[0].data);
-          return;
-        }
+        res.send(latest.rows[0].data);
+        return;
       }
 
       if (existsSync(loaderFallbackPath)) {
-        if (db.isDbReady()) {
-          await db.logEvent('loader_file_download', { ip: getIp(req) });
-        }
+        await db.logEvent('loader_file_download', {
+          actorType: req.ketSession.role,
+          actor: req.ketSession.username,
+          ip: getIp(req),
+        });
         const buf = await readFile(resolve(loaderFallbackPath));
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('Content-Disposition', 'attachment; filename="KetamineLoader.exe"');
@@ -827,6 +849,7 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     try {
       const member = await resolveMemberUser(req.ketSession, { createIfMissing: false });
       const products = member ? await services.userProducts(member.id) : [];
+      const activeLicense = products.some((p) => p.key_status === 'active');
       const loaderDb = await db.query('SELECT id FROM loader_builds ORDER BY id DESC LIMIT 1');
       res.json({
         ok: true,
@@ -838,6 +861,8 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         },
         products,
         has_loader: loaderDb.rowCount > 0 || existsSync(loaderFallbackPath),
+        has_active_license: activeLicense,
+        can_download_loader: activeLicense || req.ketSession.role === 'admin',
       });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });

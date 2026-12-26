@@ -5,7 +5,7 @@ import * as db from './db.mjs';
 export const STATUS_LOADABLE = new Set(['working', 'testing']);
 export const STATUS_ALL = ['working', 'testing', 'update', 'outdated'];
 export const NONCE_TTL = 120;
-export const SESSION_TTL = 7 * 86400;
+export const SESSION_TTL = 15 * 60; // 15 minutes
 export const DAY = 86400;
 
 // --------------------------------------------------------------------------- //

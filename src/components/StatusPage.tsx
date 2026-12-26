@@ -83,7 +83,6 @@ function relativeTime(ts: number) {
 
 export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
   const [liveRows, setLiveRows] = useState<LiveProductRow[] | null>(null);
-  const [hasLoader, setHasLoader] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -91,7 +90,6 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data?.ok) return;
-        if (typeof data.has_loader === 'boolean') setHasLoader(data.has_loader);
         if (data.database_ready && Array.isArray(data.products) && data.products.length > 0) {
           setLiveRows(data.products);
         }
@@ -169,15 +167,6 @@ export function StatusPage({ onBackHome, onSelectProduct }: StatusPageProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
-              {hasLoader && (
-                <a
-                  href="/download/loader"
-                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-all hover:border-[#7B3FE4] hover:bg-[#7B3FE4]/20"
-                >
-                  <Download className="h-3.5 w-3.5 text-[#A77BFF]" />
-                  <span>Download Loader</span>
-                </a>
-              )}
               <a
                 href={DISCORD_URL}
                 target="_blank"
