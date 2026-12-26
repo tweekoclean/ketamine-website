@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   Package,
   Play,
   Plus,
@@ -109,6 +110,7 @@ interface AdminReseller {
 interface AdminUser {
   id: number;
   username: string;
+  email?: string | null;
   hwid: string | null;
   last_ip: string | null;
   keys: number;
@@ -188,9 +190,13 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
 
   // Auth form
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [regKey, setRegKey] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
   // Member portal state (available to ALL roles)
@@ -341,6 +347,43 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     refreshSession(true);
   }, [refreshSession]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [resendCooldown]);
+
+  const handleSendCode = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      flash('err', 'Enter a valid email address first');
+      return;
+    }
+    setNotice(null);
+    setSendingCode(true);
+    try {
+      const res = await apiJson<{ cooldown?: number; retry_after?: number; message?: string }>(
+        '/api/auth/send-code',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email: cleanEmail, username: username.trim() }),
+        }
+      );
+      if (!res.ok) {
+        if (res.retry_after) setResendCooldown(res.retry_after);
+        flash('err', res.error || 'Could not send verification code');
+        return;
+      }
+      setCodeSent(true);
+      setResendCooldown(res.cooldown || 45);
+      flash('ok', res.message || 'Verification code sent to your email');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
   const handleAuthSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -349,7 +392,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
       const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const payload =
         authMode === 'register'
-          ? { username, password, key: regKey }
+          ? { username, email, password, code: emailCode }
           : { username, password };
 
       const res = await apiJson<{ session?: SessionInfo }>(endpoint, {
@@ -363,10 +406,18 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
       }
 
       setUsername('');
+      setEmail('');
       setPassword('');
-      setRegKey('');
+      setEmailCode('');
+      setCodeSent(false);
+      setResendCooldown(0);
       await refreshSession(true);
-      flash('ok', authMode === 'register' ? 'Account created & license activated' : 'Signed in successfully');
+      flash(
+        'ok',
+        authMode === 'register'
+          ? 'Account created! You can redeem your license key in the dashboard.'
+          : 'Signed in successfully'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -587,7 +638,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               <p className="mt-1 text-xs text-[#8E8E9A]">
                 {authMode === 'login'
                   ? 'Enter your credentials to continue.'
-                  : 'Register using your license key.'}
+                  : 'Verify your email to create your account.'}
               </p>
             </div>
 
@@ -608,7 +659,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                       setAuthMode(tab.id);
                       setNotice(null);
                     }}
-                    className={`relative z-10 rounded-lg py-2 text-xs font-semibold transition-colors ${
+                    className={`relative z-10 rounded-lg py-2 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A77BFF]/50 ${
                       active ? 'text-white' : 'text-[#8E8E9A] hover:text-white'
                     }`}
                   >
@@ -658,7 +709,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             <form onSubmit={handleAuthSubmit} className="space-y-3.5">
               <div>
                 <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
-                  Username
+                  {authMode === 'login' ? 'Username or Email' : 'Username'}
                 </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E6E7A]" />
@@ -668,11 +719,56 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Username"
+                    placeholder={authMode === 'login' ? 'Username or email' : 'Username'}
                     className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3.5 pl-9 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
                   />
                 </div>
               </div>
+
+              <AnimatePresence initial={false}>
+                {authMode === 'register' && (
+                  <motion.div
+                    key="reg-email"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
+                      Email
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E6E7A]" />
+                        <input
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3 pl-9 text-sm text-white placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSendCode}
+                        disabled={sendingCode || resendCooldown > 0 || !dbReady}
+                        className="shrink-0 rounded-xl border border-[#8B52F2]/45 bg-[#7B3FE4]/18 px-3.5 py-2.5 text-xs font-semibold text-[#E5DAFF] transition-all hover:bg-[#7B3FE4]/35 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {sendingCode
+                          ? 'Sending…'
+                          : resendCooldown > 0
+                            ? `${resendCooldown}s`
+                            : codeSent
+                              ? 'Resend'
+                              : 'Send Code'}
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <div>
                 <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
@@ -703,7 +799,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
               <AnimatePresence initial={false}>
                 {authMode === 'register' && (
                   <motion.div
-                    key="reg-key"
+                    key="reg-code"
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
@@ -711,17 +807,19 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     className="overflow-hidden"
                   >
                     <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
-                      License Key
+                      Verification Code
                     </label>
                     <div className="relative">
-                      <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#A77BFF]" />
+                      <ShieldCheck className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#A77BFF]" />
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={6}
                         required
-                        value={regKey}
-                        onChange={(e) => setRegKey(e.target.value)}
-                        placeholder="KEY-XXXX-XXXX-XXXX-XXXX"
-                        className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3.5 pl-9 font-mono text-xs text-white uppercase placeholder-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
+                        value={emailCode}
+                        onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit code from email"
+                        className="w-full rounded-xl border border-white/[0.09] bg-black/55 py-2.5 pr-3.5 pl-9 font-mono text-sm tracking-[0.2em] text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-[#5E5E6A] transition-all focus:border-[#8B52F2] focus:bg-black/75 focus:ring-2 focus:ring-[#7B3FE4]/20 focus:outline-none"
                       />
                     </div>
                   </motion.div>
@@ -2017,6 +2115,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         <div>
                           <p className="font-semibold text-white">{u.username}</p>
                           <p className="text-[11px] text-[#7D7D85]">
+                            {u.email ? `${u.email} · ` : ''}
                             {u.last_ip || '—'} · {fmtDate(u.created_at)}
                           </p>
                         </div>

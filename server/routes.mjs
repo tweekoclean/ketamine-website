@@ -7,11 +7,28 @@ import express from 'express';
 import multer from 'multer';
 import * as ketCrypto from './crypto.mjs';
 import * as db from './db.mjs';
+import * as mailer from './mailer.mjs';
 import * as services from './services.mjs';
 
 const SITE_DOMAIN = (process.env.SITE_URL || 'https://ketamine.win').replace(/\/+$/, '');
 const TOKEN_TTL = 3600;
 const COOKIE_NAME = 'ketamine_sid';
+const EMAIL_CODE_TTL = 600; // 10 minutes
+const EMAIL_RESEND_COOLDOWN = 45; // seconds
+const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
+
+function isValidEmail(raw) {
+  const email = String(raw || '').trim().toLowerCase();
+  if (!email || email.length > 254) return false;
+  return EMAIL_REGEX.test(email);
+}
+
+function hashEmailCode(email, code) {
+  return crypto
+    .createHash('sha256')
+    .update(`${email.toLowerCase()}:${String(code).trim()}`)
+    .digest('hex');
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -514,57 +531,189 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     res.json({ ok: true });
   });
 
-  router.post('/api/auth/register', requireDb, async (req, res) => {
+  router.post('/api/auth/send-code', requireDb, async (req, res) => {
     try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
       const username = String(req.body?.username || '').trim();
-      const password = String(req.body?.password || '');
-      const key = String(req.body?.key || '').trim().toUpperCase();
+      const ip = getIp(req);
 
-      if (username.length < 3 || password.length < 6 || !key) {
-        res.status(400).json({ ok: false, error: 'Username (3+), password (6+), and a valid key are required' });
+      if (!isValidEmail(email)) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid email address' });
         return;
       }
 
-      const [existingUser, existingAdmin, existingReseller] = await Promise.all([
-        db.query('SELECT 1 FROM users WHERE username = $1', [username]),
-        db.query('SELECT 1 FROM admins WHERE username = $1', [username]),
-        db.query('SELECT 1 FROM resellers WHERE username = $1', [username]),
+      if (username) {
+        if (username.length < 3 || username.length > 24 || !/^[a-zA-Z0-9._-]+$/.test(username)) {
+          res.status(400).json({
+            ok: false,
+            error: 'Username must be 3-24 characters (letters, numbers, ., _, -)',
+          });
+          return;
+        }
+        const [uEx, aEx, rEx] = await Promise.all([
+          db.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]),
+          db.query('SELECT 1 FROM admins WHERE LOWER(username) = LOWER($1)', [username]),
+          db.query('SELECT 1 FROM resellers WHERE LOWER(username) = LOWER($1)', [username]),
+        ]);
+        if (uEx.rowCount > 0 || aEx.rowCount > 0 || rEx.rowCount > 0) {
+          res.status(409).json({ ok: false, error: 'Username already taken' });
+          return;
+        }
+      }
+
+      const emailExists = await db.query('SELECT 1 FROM users WHERE LOWER(email) = LOWER($1)', [
+        email,
+      ]);
+      if (emailExists.rowCount > 0) {
+        res.status(409).json({ ok: false, error: 'This email is already registered' });
+        return;
+      }
+
+      const now = Math.floor(Date.now() / 1000);
+      await db.query('DELETE FROM email_verifications WHERE expires_at < $1', [now - 3600]);
+
+      const recent = await db.query(
+        'SELECT created_at FROM email_verifications WHERE LOWER(email) = LOWER($1) ORDER BY id DESC LIMIT 1',
+        [email]
+      );
+      if (recent.rows[0]) {
+        const elapsed = now - Number(recent.rows[0].created_at);
+        if (elapsed < EMAIL_RESEND_COOLDOWN) {
+          const wait = EMAIL_RESEND_COOLDOWN - elapsed;
+          res.status(429).json({
+            ok: false,
+            error: `Please wait ${wait}s before requesting another code`,
+            retry_after: wait,
+          });
+          return;
+        }
+      }
+
+      if (ip) {
+        const ipCount = await db.query(
+          'SELECT COUNT(*)::int AS c FROM email_verifications WHERE ip = $1 AND created_at > $2',
+          [ip, now - 900]
+        );
+        if (Number(ipCount.rows[0]?.c || 0) >= 8) {
+          res.status(429).json({
+            ok: false,
+            error: 'Too many verification requests. Please try again later.',
+          });
+          return;
+        }
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const codeHash = hashEmailCode(email, code);
+
+      await mailer.sendVerificationEmail(email, code);
+
+      await db.query('DELETE FROM email_verifications WHERE LOWER(email) = LOWER($1)', [email]);
+      await db.query(
+        'INSERT INTO email_verifications (email, code_hash, attempts, expires_at, created_at, ip) VALUES ($1,$2,0,$3,$4,$5)',
+        [email, codeHash, now + EMAIL_CODE_TTL, now, ip]
+      );
+
+      await db.logEvent('email_code_sent', {
+        actorType: 'guest',
+        actor: email,
+        ip,
+      });
+
+      res.json({
+        ok: true,
+        cooldown: EMAIL_RESEND_COOLDOWN,
+        message: 'Verification code sent to your email',
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message || 'Failed to send verification code' });
+    }
+  });
+
+  router.post('/api/auth/register', requireDb, async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      const code = String(req.body?.code || '').replace(/\s+/g, '');
+      const ip = getIp(req);
+
+      if (username.length < 3 || username.length > 24 || !/^[a-zA-Z0-9._-]+$/.test(username)) {
+        res.status(400).json({
+          ok: false,
+          error: 'Username must be 3-24 characters (letters, numbers, ., _, -)',
+        });
+        return;
+      }
+      if (!isValidEmail(email)) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid email address' });
+        return;
+      }
+      if (password.length < 6) {
+        res.status(400).json({ ok: false, error: 'Password must be at least 6 characters' });
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        res.status(400).json({ ok: false, error: 'Enter the 6-digit verification code sent to your email' });
+        return;
+      }
+
+      const [existingUser, existingAdmin, existingReseller, existingEmail] = await Promise.all([
+        db.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]),
+        db.query('SELECT 1 FROM admins WHERE LOWER(username) = LOWER($1)', [username]),
+        db.query('SELECT 1 FROM resellers WHERE LOWER(username) = LOWER($1)', [username]),
+        db.query('SELECT 1 FROM users WHERE LOWER(email) = LOWER($1)', [email]),
       ]);
       if (existingUser.rowCount > 0 || existingAdmin.rowCount > 0 || existingReseller.rowCount > 0) {
         res.status(409).json({ ok: false, error: 'Username already taken' });
         return;
       }
+      if (existingEmail.rowCount > 0) {
+        res.status(409).json({ ok: false, error: 'This email is already registered' });
+        return;
+      }
 
-      const kRes = await db.query('SELECT * FROM keys WHERE key = $1', [key]);
-      const krow = kRes.rows[0];
-      if (!krow) {
-        res.status(400).json({ ok: false, error: 'Invalid license key' });
+      const now = Math.floor(Date.now() / 1000);
+      const vRes = await db.query(
+        'SELECT * FROM email_verifications WHERE LOWER(email) = LOWER($1) ORDER BY id DESC LIMIT 1',
+        [email]
+      );
+      const vRow = vRes.rows[0];
+      if (!vRow) {
+        res.status(400).json({ ok: false, error: 'Click "Send Code" first to verify your email' });
         return;
       }
-      if (krow.banned) {
-        res.status(403).json({ ok: false, error: 'This key is banned' });
+      if (Number(vRow.expires_at) < now) {
+        await db.query('DELETE FROM email_verifications WHERE id = $1', [vRow.id]);
+        res.status(400).json({ ok: false, error: 'Verification code expired. Please request a new one.' });
         return;
       }
-      if (krow.bound_user_id) {
-        res.status(409).json({ ok: false, error: 'This key is already in use' });
+      if (Number(vRow.attempts) >= 5) {
+        await db.query('DELETE FROM email_verifications WHERE id = $1', [vRow.id]);
+        res.status(429).json({ ok: false, error: 'Too many invalid attempts. Please request a new code.' });
         return;
       }
+
+      const expectedHash = hashEmailCode(email, code);
+      if (expectedHash !== vRow.code_hash) {
+        await db.query('UPDATE email_verifications SET attempts = attempts + 1 WHERE id = $1', [
+          vRow.id,
+        ]);
+        res.status(400).json({ ok: false, error: 'Invalid verification code' });
+        return;
+      }
+
+      await db.query('DELETE FROM email_verifications WHERE LOWER(email) = LOWER($1)', [email]);
 
       const { salt, hash } = ketCrypto.hashPassword(password);
-      const now = Math.floor(Date.now() / 1000);
       const uRes = await db.query(
-        'INSERT INTO users (username, pw_salt, pw_hash, last_ip, created_at, last_login) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-        [username, salt, hash, getIp(req), now, now]
+        `INSERT INTO users (username, email, email_verified, pw_salt, pw_hash, last_ip, created_at, last_login)
+         VALUES ($1,$2,TRUE,$3,$4,$5,$6,$7) RETURNING id`,
+        [username, email, salt, hash, ip, now, now]
       );
       const uid = uRes.rows[0].id;
-      const redeemed = await services.redeemKey(uid, key, '', getIp(req));
-      if (!redeemed.ok) {
-        await db.query('DELETE FROM users WHERE id = $1', [uid]);
-        res.status(400).json({ ok: false, error: redeemed.error });
-        return;
-      }
 
-      await db.logEvent('register', { actorType: 'user', actor: username, ip: getIp(req), detail: key });
+      await db.logEvent('register', { actorType: 'user', actor: username, ip, detail: email });
       const sid = await services.createWebSession('user', uid, username);
       setSessionCookie(res, sid, req);
       res.json({ ok: true, session: { role: 'user', id: Number(uid), username } });
@@ -605,8 +754,11 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         return;
       }
 
-      // 3. Standard member role check
-      const userRes = await db.query('SELECT * FROM users WHERE username = $1', [username]);
+      // 3. Standard member role check (supports username OR verified email)
+      const userRes = await db.query(
+        'SELECT * FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [username]
+      );
       const userRow = userRes.rows[0];
       if (userRow && ketCrypto.verifyPassword(password, userRow.pw_salt, userRow.pw_hash)) {
         await db.query('UPDATE users SET last_ip = $1, last_login = $2 WHERE id = $3', [
@@ -614,10 +766,10 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
           Math.floor(Date.now() / 1000),
           userRow.id,
         ]);
-        await db.logEvent('web_login', { actorType: 'user', actor: username, ip });
-        const sid = await services.createWebSession('user', userRow.id, username);
+        await db.logEvent('web_login', { actorType: 'user', actor: userRow.username, ip });
+        const sid = await services.createWebSession('user', userRow.id, userRow.username);
         setSessionCookie(res, sid, req);
-        res.json({ ok: true, session: { role: 'user', id: Number(userRow.id), username } });
+        res.json({ ok: true, session: { role: 'user', id: Number(userRow.id), username: userRow.username } });
         return;
       }
 
@@ -1175,7 +1327,7 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
   router.get('/api/admin/users', requireDb, requireRole('admin'), async (_req, res) => {
     try {
       const r = await db.query(
-        `SELECT u.id, u.username, u.hwid, u.last_ip, u.created_at, u.last_login,
+        `SELECT u.id, u.username, u.email, u.hwid, u.last_ip, u.created_at, u.last_login,
                 (SELECT COUNT(*)::int FROM user_keys uk WHERE uk.user_id = u.id) AS keys
          FROM users u ORDER BY u.created_at DESC LIMIT 500`
       );

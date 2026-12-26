@@ -62,12 +62,24 @@ CREATE TABLE IF NOT EXISTS files (
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   username TEXT UNIQUE NOT NULL,
+  email TEXT,
+  email_verified BOOLEAN NOT NULL DEFAULT FALSE,
   pw_salt TEXT NOT NULL,
   pw_hash TEXT NOT NULL,
   hwid TEXT,
   last_ip TEXT,
   created_at BIGINT NOT NULL,
   last_login BIGINT
+);
+
+CREATE TABLE IF NOT EXISTS email_verifications (
+  id SERIAL PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  ip TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS keys (
@@ -137,6 +149,11 @@ CREATE INDEX IF NOT EXISTS idx_keys_product ON keys(product_id);
 CREATE INDEX IF NOT EXISTS idx_logs_ts ON logs(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_userkeys_user ON user_keys(user_id);
 CREATE INDEX IF NOT EXISTS idx_web_sessions_exp ON web_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_email_verif_email ON email_verifications(LOWER(email));
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(LOWER(email)) WHERE email IS NOT NULL;
 `;
 
 const DEFAULT_PRODUCTS = [
