@@ -93,14 +93,13 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
             <button
               type="button"
               onClick={() => onNavigate('status')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7B3FE4]/60 ${
+              className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7B3FE4]/60 ${
                 isStatus
                   ? 'bg-white/[0.09] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                   : 'text-[#9A9AA4] hover:bg-white/[0.06] hover:text-white'
               }`}
             >
-              <span className="animate-pulse-subtle h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-              <span>Status</span>
+              Status
             </button>
           </nav>
 
@@ -177,10 +176,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                   }}
                   className="flex w-full items-center justify-between border-b border-white/[0.07] py-4 text-left font-display text-xl font-semibold text-[#F5F5F7]"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    Status
-                  </span>
+                  <span>Status</span>
                   <ArrowUpRight className="h-4 w-4 text-[#8E8E93]" />
                 </button>
               </div>
