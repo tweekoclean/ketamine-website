@@ -633,12 +633,14 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             <div className="mb-6 flex flex-col items-center text-center">
               <KetamineLogo size={50} floating />
               <h1 className="mt-4 font-display text-xl font-bold tracking-[-0.025em] text-white">
-                {authMode === 'login' ? 'Sign in to Ketamine' : 'Create account'}
+                <span>{authMode === 'login' ? 'Sign in to Ketamine' : 'Create account'}</span>
               </h1>
               <p className="mt-1 text-xs text-[#8E8E9A]">
-                {authMode === 'login'
-                  ? 'Enter your credentials to continue.'
-                  : 'Verify your email to create your account.'}
+                <span>
+                  {authMode === 'login'
+                    ? 'Enter your credentials to continue.'
+                    : 'Verify your email to create your account.'}
+                </span>
               </p>
             </div>
 
@@ -670,7 +672,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         className="absolute inset-0 -z-10 rounded-lg bg-[#7B3FE4] shadow-[0_4px_16px_rgba(123,63,228,0.45)]"
                       />
                     )}
-                    {tab.label}
+                    <span>{tab.label}</span>
                   </button>
                 );
               })}
@@ -709,7 +711,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             <form onSubmit={handleAuthSubmit} className="space-y-3.5">
               <div>
                 <label className="mb-1.5 block text-[11px] font-medium text-[#A1A1AA]">
-                  {authMode === 'login' ? 'Username or Email' : 'Username'}
+                  <span>{authMode === 'login' ? 'Username or Email' : 'Username'}</span>
                 </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6E6E7A]" />
@@ -757,13 +759,15 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                         disabled={sendingCode || resendCooldown > 0 || !dbReady}
                         className="shrink-0 rounded-xl border border-[#8B52F2]/45 bg-[#7B3FE4]/18 px-3.5 py-2.5 text-xs font-semibold text-[#E5DAFF] transition-all hover:bg-[#7B3FE4]/35 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {sendingCode
-                          ? 'Sending…'
-                          : resendCooldown > 0
-                            ? `${resendCooldown}s`
-                            : codeSent
-                              ? 'Resend'
-                              : 'Send Code'}
+                        <span>
+                          {sendingCode
+                            ? 'Sending…'
+                            : resendCooldown > 0
+                              ? `${resendCooldown}s`
+                              : codeSent
+                                ? 'Resend'
+                                : 'Send Code'}
+                        </span>
                       </button>
                     </div>
                   </motion.div>
