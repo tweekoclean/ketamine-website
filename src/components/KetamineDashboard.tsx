@@ -745,7 +745,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
             </form>
 
             <div className="mt-6 flex items-center justify-center border-t border-white/[0.07] pt-4 text-xs text-[#7D7D8A]">
-              <span>Need a key?</span>
+              <span>Forgot your password?</span>
               <a
                 href={DISCORD_URL}
                 target="_blank"
