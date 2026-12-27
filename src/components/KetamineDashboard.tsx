@@ -1403,7 +1403,7 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                   <div className="relative z-10 mt-7 grid gap-3 border-t border-white/[0.08] pt-6 sm:grid-cols-3">
                     {[
                       { icon: Download, title: '1. Launch Loader', desc: 'Run KetamineLoader.exe as Administrator.' },
-                      { icon: KeyRound, title: '2. Paste Your Key', desc: 'Sign in with any active key from My Licenses.' },
+                      { icon: User, title: '2. Sign In', desc: 'Log in with your Ketamine website username (or email) and password.' },
                       { icon: Play, title: '3. Start Game', desc: 'Launch your title and press INSERT for the menu.' },
                     ].map((s) => (
                       <div

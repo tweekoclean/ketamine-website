@@ -385,80 +385,233 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     }
   });
 
+  function stateRank(st) {
+    if (st.status === 'active') return st.lifetime ? 4 : 3;
+    if (st.status === 'inactive') return 2;
+    if (st.status === 'expired') return 1;
+    return 0; // banned
+  }
+
+  function isBetterState(a, b) {
+    const ra = stateRank(a);
+    const rb = stateRank(b);
+    if (ra !== rb) return ra > rb;
+    return Number(a.seconds_left || 0) > Number(b.seconds_left || 0);
+  }
+
+  async function fetchUserKeys(userId) {
+    const r = await db.query(
+      `SELECT DISTINCT k.*
+       FROM keys k
+       LEFT JOIN user_keys uk ON uk.key_id = k.id
+       WHERE uk.user_id = $1 OR k.bound_user_id = $1
+       ORDER BY k.id ASC`,
+      [userId]
+    );
+    return r.rows;
+  }
+
+  async function authenticateMemberForLoader(userRow, hwid, ip) {
+    let userKeys = await fetchUserKeys(userRow.id);
+    if (userKeys.length === 0) {
+      await db.logEvent('loader_login_no_license', {
+        actorType: 'user',
+        actor: userRow.username,
+        ip,
+        hwid,
+      });
+      return { ok: false, status: 403, error: 'no license redeemed on this account' };
+    }
+
+    let activatedAny = false;
+    for (const k of userKeys) {
+      if (!k.banned && !k.activated_at) {
+        await services.activateKey(k);
+        activatedAny = true;
+      }
+    }
+    if (activatedAny) {
+      userKeys = await fetchUserKeys(userRow.id);
+    }
+
+    const states = userKeys.map((k) => ({ key: k, state: services.keyState(k) }));
+    const hasActive = states.some((s) => s.state.status === 'active');
+    if (!hasActive) {
+      const allBanned = states.every((s) => s.state.status === 'banned');
+      return {
+        ok: false,
+        status: 403,
+        error: allBanned ? 'your license is banned' : 'your license has expired',
+      };
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (!userRow.hwid) {
+      await db.query('UPDATE users SET hwid = $1, last_ip = $2, last_login = $3 WHERE id = $4', [
+        hwid,
+        ip,
+        now,
+        userRow.id,
+      ]);
+    } else if (userRow.hwid !== hwid) {
+      await db.logEvent('loader_login_hwid_mismatch', {
+        actorType: 'user',
+        actor: userRow.username,
+        ip,
+        hwid,
+      });
+      return { ok: false, status: 403, error: 'account locked to another machine' };
+    } else {
+      await db.query('UPDATE users SET last_ip = $1, last_login = $2 WHERE id = $3', [
+        ip,
+        now,
+        userRow.id,
+      ]);
+    }
+
+    // Keep HWID synced on active unbound keys of this account for admin visibility
+    await db.query(
+      `UPDATE keys SET hwid = $1
+       WHERE (bound_user_id = $2 OR id IN (SELECT key_id FROM user_keys WHERE user_id = $2))
+         AND hwid IS NULL AND banned = FALSE`,
+      [hwid, userRow.id]
+    );
+
+    const bestByProduct = new Map();
+    for (const { key: k, state } of states) {
+      const prods = await services.keyProductRows(k);
+      for (const p of prods) {
+        const pid = Number(p.id);
+        const prev = bestByProduct.get(pid);
+        if (!prev || isBetterState(state, prev.state)) {
+          bestByProduct.set(pid, { product: p, state });
+        }
+      }
+    }
+
+    const products = Array.from(bestByProduct.values())
+      .sort((a, b) => a.product.name.localeCompare(b.product.name))
+      .map(({ product, state }) => productEntryForLoader(product, state));
+
+    const token = ketCrypto.makeToken(
+      db.getServerKey(),
+      { uid: Number(userRow.id), role: 'user', hwid, typ: 'loader' },
+      TOKEN_TTL
+    );
+
+    await db.logEvent('loader_login', {
+      actorType: 'user',
+      actor: userRow.username,
+      ip,
+      hwid,
+      detail: `${products.length} product(s)`,
+    });
+
+    return {
+      ok: true,
+      payload: {
+        ok: true,
+        token,
+        username: userRow.username,
+        key: userRow.username,
+        hwid,
+        products,
+      },
+    };
+  }
+
   router.post('/api/v1/login', requireDb, async (req, res) => {
     try {
       const data = req.body || {};
-      const key = String(data.key || '').trim().toUpperCase();
+      const username = String(data.username || '').trim();
+      const password = String(data.password || '');
       const hwid = ketCrypto.normalizeHwid(data.hwid);
       const nonce = String(data.nonce || '');
+      const ip = getIp(req);
 
       if (!(await services.consumeNonce(nonce))) {
         return failSigned(res, 'stale request, retry', 409);
       }
-      if (!key) return failSigned(res, 'missing key', 400);
+      if (!username || !password) return failSigned(res, 'missing username or password', 400);
       if (!hwid) return failSigned(res, 'missing hwid', 400);
 
-      let rowRes = await db.query(
-        `SELECT k.*, p.slug, p.name, p.description, p.status, p.version, p.file_id
-         FROM keys k JOIN products p ON p.id = k.product_id WHERE k.key = $1`,
-        [key]
-      );
-      let row = rowRes.rows[0];
-      if (!row) {
-        await db.logEvent('loader_login_fail', { actorType: 'key', actor: key, ip: getIp(req), hwid });
-        return failSigned(res, 'invalid key', 401);
-      }
-      if (row.banned) {
-        return failSigned(res, 'this key is banned', 403);
-      }
-
-      await services.activateKey(row);
-      rowRes = await db.query(
-        `SELECT k.*, p.slug, p.name, p.description, p.status, p.version, p.file_id
-         FROM keys k JOIN products p ON p.id = k.product_id WHERE k.id = $1`,
-        [row.id]
-      );
-      row = rowRes.rows[0];
-      const state = services.keyState(row);
-      if (state.status !== 'active') {
-        return failSigned(res, `key is ${state.status}`, 403);
-      }
-
-      if (!row.hwid) {
-        await db.query('UPDATE keys SET hwid = $1 WHERE id = $2', [hwid, row.id]);
-      } else if (row.hwid !== hwid) {
-        await db.logEvent('loader_login_hwid_mismatch', {
-          actorType: 'key',
-          actor: key,
-          ip: getIp(req),
+      // 1. Admin account login (grants access to all products for testing/operations)
+      const adminRes = await db.query('SELECT * FROM admins WHERE LOWER(username) = LOWER($1)', [
+        username,
+      ]);
+      const adminRow = adminRes.rows[0];
+      if (adminRow && ketCrypto.verifyPassword(password, adminRow.pw_salt, adminRow.pw_hash)) {
+        const prodRes = await db.query(
+          'SELECT id, slug, name, description, status, version, file_id, image FROM products ORDER BY name ASC'
+        );
+        const adminState = { status: 'active', lifetime: true, started: true, seconds_left: 0 };
+        const products = prodRes.rows.map((p) => productEntryForLoader(p, adminState));
+        const token = ketCrypto.makeToken(
+          db.getServerKey(),
+          { uid: Number(adminRow.id), role: 'admin', hwid, typ: 'loader' },
+          TOKEN_TTL
+        );
+        await db.logEvent('loader_login', {
+          actorType: 'admin',
+          actor: adminRow.username,
+          ip,
           hwid,
+          detail: `${products.length} product(s)`,
         });
-        return failSigned(res, 'this key is locked to another machine', 403);
+        return signed(res, {
+          ok: true,
+          token,
+          username: adminRow.username,
+          key: adminRow.username,
+          hwid,
+          products,
+        });
       }
 
-      const token = ketCrypto.makeToken(
-        db.getServerKey(),
-        { kid: Number(row.id), hwid, typ: 'loader' },
-        TOKEN_TTL
+      // 2. Standard member account login (username or email + password)
+      const userRes = await db.query(
+        'SELECT * FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [username]
       );
-      const prodRows = await services.keyProductRows(row);
-      const products = prodRows.map((p) => productEntryForLoader(p, state));
+      const userRow = userRes.rows[0];
+      if (userRow && ketCrypto.verifyPassword(password, userRow.pw_salt, userRow.pw_hash)) {
+        const result = await authenticateMemberForLoader(userRow, hwid, ip);
+        if (!result.ok) {
+          return failSigned(res, result.error, result.status);
+        }
+        return signed(res, result.payload);
+      }
 
-      await db.logEvent('loader_login', {
-        actorType: 'key',
-        actor: key,
-        ip: getIp(req),
-        hwid,
-        detail: `${products.length} product(s)`,
-      });
+      // 3. Reseller account login (uses redeemed keys on their linked member record)
+      const resRes = await db.query('SELECT * FROM resellers WHERE LOWER(username) = LOWER($1)', [
+        username,
+      ]);
+      const resRow = resRes.rows[0];
+      if (
+        resRow &&
+        resRow.active &&
+        ketCrypto.verifyPassword(password, resRow.pw_salt, resRow.pw_hash)
+      ) {
+        const linked = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [
+          resRow.username,
+        ]);
+        if (!linked.rows[0]) {
+          return failSigned(res, 'no license redeemed on this account', 403);
+        }
+        const result = await authenticateMemberForLoader(linked.rows[0], hwid, ip);
+        if (!result.ok) {
+          return failSigned(res, result.error, result.status);
+        }
+        return signed(res, result.payload);
+      }
 
-      return signed(res, {
-        ok: true,
-        token,
-        key: maskKey(key),
+      await db.logEvent('loader_login_fail', {
+        actorType: 'user',
+        actor: username,
+        ip,
         hwid,
-        products,
       });
+      return failSigned(res, 'invalid username or password', 401);
     } catch (err) {
       return failSigned(res, err.message, 500);
     }
@@ -483,17 +636,68 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         return failSigned(res, 'hwid mismatch', 403);
       }
 
-      const keyRes = await db.query('SELECT * FROM keys WHERE id = $1', [Number(claims.kid)]);
-      const row = keyRes.rows[0];
-      if (!row) return failSigned(res, 'not authenticated', 401);
-      if (row.hwid && row.hwid !== hwid) return failSigned(res, 'hwid mismatch', 403);
+      let target = null;
+      let logActorType = 'user';
+      let logActor = '';
 
-      const granted = await services.keyProductRows(row);
-      const target = granted.find((p) => p.slug === slug);
-      if (!target) return failSigned(res, 'this key does not grant that product', 403);
+      if (claims.role === 'admin' && claims.uid) {
+        const aRes = await db.query('SELECT id, username FROM admins WHERE id = $1', [
+          Number(claims.uid),
+        ]);
+        const adminRow = aRes.rows[0];
+        if (!adminRow) return failSigned(res, 'not authenticated', 401);
+        const pRes = await db.query('SELECT * FROM products WHERE slug = $1', [slug]);
+        target = pRes.rows[0] || null;
+        if (!target) return failSigned(res, 'unknown product', 404);
+        logActorType = 'admin';
+        logActor = adminRow.username;
+      } else if (claims.uid) {
+        const uRes = await db.query('SELECT * FROM users WHERE id = $1', [Number(claims.uid)]);
+        const userRow = uRes.rows[0];
+        if (!userRow) return failSigned(res, 'not authenticated', 401);
+        if (userRow.hwid && userRow.hwid !== hwid) return failSigned(res, 'hwid mismatch', 403);
 
-      const state = services.keyState(row);
-      if (state.status !== 'active') return failSigned(res, `key is ${state.status}`, 403);
+        const userKeys = await fetchUserKeys(userRow.id);
+        let fallbackState = null;
+        for (const k of userKeys) {
+          const prods = await services.keyProductRows(k);
+          const match = prods.find((p) => p.slug === slug);
+          if (!match) continue;
+          const st = services.keyState(k);
+          if (st.status === 'active') {
+            target = match;
+            break;
+          }
+          if (!fallbackState || isBetterState(st, fallbackState)) {
+            fallbackState = st;
+          }
+        }
+        if (!target) {
+          if (fallbackState) {
+            return failSigned(res, `license is ${fallbackState.status}`, 403);
+          }
+          return failSigned(res, 'your account does not own this product', 403);
+        }
+        logActorType = 'user';
+        logActor = userRow.username;
+      } else if (claims.kid) {
+        const keyRes = await db.query('SELECT * FROM keys WHERE id = $1', [Number(claims.kid)]);
+        const row = keyRes.rows[0];
+        if (!row) return failSigned(res, 'not authenticated', 401);
+        if (row.hwid && row.hwid !== hwid) return failSigned(res, 'hwid mismatch', 403);
+
+        const granted = await services.keyProductRows(row);
+        target = granted.find((p) => p.slug === slug) || null;
+        if (!target) return failSigned(res, 'this key does not grant that product', 403);
+
+        const state = services.keyState(row);
+        if (state.status !== 'active') return failSigned(res, `key is ${state.status}`, 403);
+        logActorType = 'key';
+        logActor = row.key;
+      } else {
+        return failSigned(res, 'not authenticated', 401);
+      }
+
       if (!services.STATUS_LOADABLE.has(target.status)) {
         return failSigned(res, `product is ${target.status}`, 409);
       }
@@ -511,8 +715,8 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
       );
 
       await db.logEvent('loader_download', {
-        actorType: 'key',
-        actor: row.key,
+        actorType: logActorType,
+        actor: logActor,
         ip: getIp(req),
         hwid,
         detail: slug,
@@ -952,6 +1156,10 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         await db.query('UPDATE keys SET hwid = NULL WHERE id = $1', [kid]);
         if (row.bound_user_id) {
           await db.query('UPDATE users SET hwid = NULL WHERE id = $1', [row.bound_user_id]);
+          await db.query(
+            'UPDATE keys SET hwid = NULL WHERE bound_user_id = $1 OR id IN (SELECT key_id FROM user_keys WHERE user_id = $1)',
+            [row.bound_user_id]
+          );
         }
       } else if (action === 'reset') {
         if (row.bound_user_id) {
