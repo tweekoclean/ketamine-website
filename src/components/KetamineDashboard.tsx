@@ -111,6 +111,7 @@ interface AdminUser {
   id: number;
   username: string;
   email?: string | null;
+  role: SessionRole;
   hwid: string | null;
   last_ip: string | null;
   keys: number;
@@ -622,6 +623,25 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
     setNewResUser('');
     setNewResPass('');
     flash('ok', 'Reseller account created');
+    await loadAdminPortal(keyProductFilter, logFilter);
+  };
+
+  const handleUserRoleChange = async (uid: number, username: string, role: SessionRole) => {
+    const res = await apiJson(`/api/admin/users/${uid}/role`, {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    });
+    if (!res.ok) return flash('err', res.error || 'Could not update role');
+    flash('ok', `${username} is now ${role}`);
+    await loadAdminPortal(keyProductFilter, logFilter);
+  };
+
+  const handleUserResetHwid = async (uid: number, username: string) => {
+    const res = await apiJson(`/api/admin/users/${uid}/reset-hwid`, {
+      method: 'POST',
+    });
+    if (!res.ok) return flash('err', res.error || 'Could not reset HWID');
+    flash('ok', `Reset HWID for ${username}`);
     await loadAdminPortal(keyProductFilter, logFilter);
   };
 
@@ -2170,23 +2190,54 @@ export function KetamineDashboard({ initialAuthMode = 'login' }: KetamineDashboa
                     </h3>
                   </div>
                   <div className="max-h-96 space-y-2 overflow-y-auto">
-                    {adminUsers.map((u) => (
-                      <div
-                        key={u.id}
-                        className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold text-white">{u.username}</p>
-                          <p className="text-[11px] text-[#7D7D85]">
-                            {u.email ? `${u.email} · ` : ''}
-                            {u.last_ip || '—'} · {fmtDate(u.created_at)}
-                          </p>
+                    {adminUsers.map((u) => {
+                      const uRole: SessionRole = u.role || 'user';
+                      const isSelf = session?.id === u.id;
+                      return (
+                        <div
+                          key={u.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate font-semibold text-white">{u.username}</p>
+                              <span className="text-[10px] font-medium text-[#8E8E9A]">
+                                {u.keys} key(s)
+                              </span>
+                            </div>
+                            <p className="truncate text-[11px] text-[#7D7D85]">
+                              {u.email ? `${u.email} · ` : ''}
+                              {u.last_ip || '—'} · {fmtDate(u.created_at)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {u.hwid && (
+                              <button
+                                type="button"
+                                onClick={() => handleUserResetHwid(u.id, u.username)}
+                                className="rounded-lg border border-white/[0.1] px-2 py-1 text-[10px] text-[#C4B5FD] hover:border-[#7B3FE4]"
+                                title={`Reset HWID (${u.hwid.slice(0, 12)}...)`}
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                              </button>
+                            )}
+                            <select
+                              value={uRole}
+                              disabled={isSelf}
+                              onChange={(e) =>
+                                handleUserRoleChange(u.id, u.username, e.target.value as SessionRole)
+                              }
+                              className="rounded-lg border border-white/[0.12] bg-black/60 px-2 py-1 text-[11px] font-semibold text-[#D6C2FF] disabled:opacity-50"
+                              title={isSelf ? 'Current admin account' : 'Change account role'}
+                            >
+                              <option value="user">user</option>
+                              <option value="reseller">reseller</option>
+                              <option value="admin">admin</option>
+                            </select>
+                          </div>
                         </div>
-                        <span className="text-xs font-semibold text-[#C4B5FD]">
-                          {u.keys} key(s)
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -4,6 +4,7 @@ import * as db from './db.mjs';
 
 export const STATUS_LOADABLE = new Set(['working', 'testing']);
 export const STATUS_ALL = ['working', 'testing', 'update', 'outdated'];
+export const ROLES_ALL = ['user', 'reseller', 'admin'];
 export const NONCE_TTL = 120;
 export const SESSION_TTL = 15 * 60; // 15 minutes
 export const DAY = 86400;
@@ -332,15 +333,19 @@ export async function getWebSession(token) {
   if (!token) return null;
   const now = Math.floor(Date.now() / 1000);
   const res = await db.query(
-    'SELECT token, subject_type, subject_id, username, expires_at FROM web_sessions WHERE token = $1 AND expires_at > $2',
+    `SELECT ws.token, ws.subject_type, ws.subject_id, ws.username, ws.expires_at,
+            u.id AS user_id, u.username AS user_name, u.role AS user_role
+     FROM web_sessions ws
+     LEFT JOIN users u ON LOWER(u.username) = LOWER(ws.username)
+     WHERE ws.token = $1 AND ws.expires_at > $2`,
     [token, now]
   );
   const row = res.rows[0];
   if (!row) return null;
   return {
-    role: row.subject_type,
-    id: Number(row.subject_id),
-    username: row.username,
+    role: row.user_role || row.subject_type,
+    id: Number(row.user_id ?? row.subject_id),
+    username: row.user_name || row.username,
   };
 }
 

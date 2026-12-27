@@ -201,14 +201,14 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
   }
 
   async function resolveMemberUser(session, { createIfMissing = false, ip = '' } = {}) {
-    if (session.role === 'user') {
-      const r = await db.query('SELECT id, username, hwid, created_at FROM users WHERE id = $1', [
-        session.id,
-      ]);
-      return r.rows[0] || null;
-    }
+    const byId = await db.query(
+      'SELECT id, username, email, role, hwid, created_at FROM users WHERE id = $1 AND LOWER(username) = LOWER($2)',
+      [session.id, session.username]
+    );
+    if (byId.rows[0]) return byId.rows[0];
+
     const existing = await db.query(
-      'SELECT id, username, hwid, created_at FROM users WHERE username = $1',
+      'SELECT id, username, email, role, hwid, created_at FROM users WHERE LOWER(username) = LOWER($1)',
       [session.username]
     );
     if (existing.rows[0]) return existing.rows[0];
@@ -217,10 +217,34 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     const { salt, hash } = ketCrypto.hashPassword(crypto.randomBytes(24).toString('hex'));
     const now = Math.floor(Date.now() / 1000);
     const created = await db.query(
-      'INSERT INTO users (username, pw_salt, pw_hash, last_ip, created_at, last_login) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, username, hwid, created_at',
-      [session.username, salt, hash, ip, now, now]
+      'INSERT INTO users (username, role, pw_salt, pw_hash, last_ip, created_at, last_login) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, username, email, role, hwid, created_at',
+      [session.username, session.role || 'user', salt, hash, ip, now, now]
     );
     return created.rows[0];
+  }
+
+  async function resolveResellerRecord(session) {
+    const existing = await db.query(
+      'SELECT * FROM resellers WHERE LOWER(username) = LOWER($1) LIMIT 1',
+      [session.username]
+    );
+    if (existing.rows[0]) return existing.rows[0];
+
+    // If role='reseller' was assigned directly on users without a reseller profile yet,
+    // provision a default reseller profile bound to the first available product.
+    const uRes = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [
+      session.username,
+    ]);
+    const pRes = await db.query('SELECT id FROM products ORDER BY id ASC LIMIT 1');
+    if (!uRes.rows[0] || !pRes.rows[0]) return null;
+    const u = uRes.rows[0];
+    const inserted = await db.query(
+      `INSERT INTO resellers (username, pw_salt, pw_hash, product_id, credits, active, created_at, created_by)
+       VALUES ($1,$2,$3,$4,-1,TRUE,$5,'role_sync')
+       RETURNING *`,
+      [u.username, u.pw_salt, u.pw_hash, pRes.rows[0].id, Math.floor(Date.now() / 1000)]
+    );
+    return inserted.rows[0];
   }
 
   // Signed helper for /api/v1 loader endpoints
@@ -535,12 +559,30 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
       if (!username || !password) return failSigned(res, 'missing username or password', 400);
       if (!hwid) return failSigned(res, 'missing hwid', 400);
 
-      // 1. Admin account login (grants access to all products for testing/operations)
-      const adminRes = await db.query('SELECT * FROM admins WHERE LOWER(username) = LOWER($1)', [
-        username,
-      ]);
-      const adminRow = adminRes.rows[0];
-      if (adminRow && ketCrypto.verifyPassword(password, adminRow.pw_salt, adminRow.pw_hash)) {
+      // Unified account lookup (supports username OR email, role stored on users.role)
+      const userRes = await db.query(
+        'SELECT * FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [username]
+      );
+      const userRow = userRes.rows[0];
+      if (!userRow || !ketCrypto.verifyPassword(password, userRow.pw_salt, userRow.pw_hash)) {
+        await db.logEvent('loader_login_fail', {
+          actorType: 'user',
+          actor: username,
+          ip,
+          hwid,
+        });
+        return failSigned(res, 'invalid username or password', 401);
+      }
+
+      const role = userRow.role || 'user';
+      if (role === 'admin') {
+        const now = Math.floor(Date.now() / 1000);
+        await db.query('UPDATE users SET last_ip = $1, last_login = $2 WHERE id = $3', [
+          ip,
+          now,
+          userRow.id,
+        ]);
         const prodRes = await db.query(
           'SELECT id, slug, name, description, status, version, file_id, image FROM products ORDER BY name ASC'
         );
@@ -548,12 +590,12 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         const products = prodRes.rows.map((p) => productEntryForLoader(p, adminState));
         const token = ketCrypto.makeToken(
           db.getServerKey(),
-          { uid: Number(adminRow.id), role: 'admin', hwid, typ: 'loader' },
+          { uid: Number(userRow.id), role: 'admin', hwid, typ: 'loader' },
           TOKEN_TTL
         );
         await db.logEvent('loader_login', {
           actorType: 'admin',
-          actor: adminRow.username,
+          actor: userRow.username,
           ip,
           hwid,
           detail: `${products.length} product(s)`,
@@ -561,57 +603,18 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         return signed(res, {
           ok: true,
           token,
-          username: adminRow.username,
-          key: adminRow.username,
+          username: userRow.username,
+          key: userRow.username,
           hwid,
           products,
         });
       }
 
-      // 2. Standard member account login (username or email + password)
-      const userRes = await db.query(
-        'SELECT * FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
-        [username]
-      );
-      const userRow = userRes.rows[0];
-      if (userRow && ketCrypto.verifyPassword(password, userRow.pw_salt, userRow.pw_hash)) {
-        const result = await authenticateMemberForLoader(userRow, hwid, ip);
-        if (!result.ok) {
-          return failSigned(res, result.error, result.status);
-        }
-        return signed(res, result.payload);
+      const result = await authenticateMemberForLoader(userRow, hwid, ip);
+      if (!result.ok) {
+        return failSigned(res, result.error, result.status);
       }
-
-      // 3. Reseller account login (uses redeemed keys on their linked member record)
-      const resRes = await db.query('SELECT * FROM resellers WHERE LOWER(username) = LOWER($1)', [
-        username,
-      ]);
-      const resRow = resRes.rows[0];
-      if (
-        resRow &&
-        resRow.active &&
-        ketCrypto.verifyPassword(password, resRow.pw_salt, resRow.pw_hash)
-      ) {
-        const linked = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [
-          resRow.username,
-        ]);
-        if (!linked.rows[0]) {
-          return failSigned(res, 'no license redeemed on this account', 403);
-        }
-        const result = await authenticateMemberForLoader(linked.rows[0], hwid, ip);
-        if (!result.ok) {
-          return failSigned(res, result.error, result.status);
-        }
-        return signed(res, result.payload);
-      }
-
-      await db.logEvent('loader_login_fail', {
-        actorType: 'user',
-        actor: username,
-        ip,
-        hwid,
-      });
-      return failSigned(res, 'invalid username or password', 401);
+      return signed(res, result.payload);
     } catch (err) {
       return failSigned(res, err.message, 500);
     }
@@ -640,46 +643,44 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
       let logActorType = 'user';
       let logActor = '';
 
-      if (claims.role === 'admin' && claims.uid) {
-        const aRes = await db.query('SELECT id, username FROM admins WHERE id = $1', [
-          Number(claims.uid),
-        ]);
-        const adminRow = aRes.rows[0];
-        if (!adminRow) return failSigned(res, 'not authenticated', 401);
-        const pRes = await db.query('SELECT * FROM products WHERE slug = $1', [slug]);
-        target = pRes.rows[0] || null;
-        if (!target) return failSigned(res, 'unknown product', 404);
-        logActorType = 'admin';
-        logActor = adminRow.username;
-      } else if (claims.uid) {
+      if (claims.uid) {
         const uRes = await db.query('SELECT * FROM users WHERE id = $1', [Number(claims.uid)]);
         const userRow = uRes.rows[0];
         if (!userRow) return failSigned(res, 'not authenticated', 401);
-        if (userRow.hwid && userRow.hwid !== hwid) return failSigned(res, 'hwid mismatch', 403);
 
-        const userKeys = await fetchUserKeys(userRow.id);
-        let fallbackState = null;
-        for (const k of userKeys) {
-          const prods = await services.keyProductRows(k);
-          const match = prods.find((p) => p.slug === slug);
-          if (!match) continue;
-          const st = services.keyState(k);
-          if (st.status === 'active') {
-            target = match;
-            break;
+        if (userRow.role === 'admin') {
+          const pRes = await db.query('SELECT * FROM products WHERE slug = $1', [slug]);
+          target = pRes.rows[0] || null;
+          if (!target) return failSigned(res, 'unknown product', 404);
+          logActorType = 'admin';
+          logActor = userRow.username;
+        } else {
+          if (userRow.hwid && userRow.hwid !== hwid) return failSigned(res, 'hwid mismatch', 403);
+
+          const userKeys = await fetchUserKeys(userRow.id);
+          let fallbackState = null;
+          for (const k of userKeys) {
+            const prods = await services.keyProductRows(k);
+            const match = prods.find((p) => p.slug === slug);
+            if (!match) continue;
+            const st = services.keyState(k);
+            if (st.status === 'active') {
+              target = match;
+              break;
+            }
+            if (!fallbackState || isBetterState(st, fallbackState)) {
+              fallbackState = st;
+            }
           }
-          if (!fallbackState || isBetterState(st, fallbackState)) {
-            fallbackState = st;
+          if (!target) {
+            if (fallbackState) {
+              return failSigned(res, `license is ${fallbackState.status}`, 403);
+            }
+            return failSigned(res, 'your account does not own this product', 403);
           }
+          logActorType = userRow.role || 'user';
+          logActor = userRow.username;
         }
-        if (!target) {
-          if (fallbackState) {
-            return failSigned(res, `license is ${fallbackState.status}`, 403);
-          }
-          return failSigned(res, 'your account does not own this product', 403);
-        }
-        logActorType = 'user';
-        logActor = userRow.username;
       } else if (claims.kid) {
         const keyRes = await db.query('SELECT * FROM keys WHERE id = $1', [Number(claims.kid)]);
         const row = keyRes.rows[0];
@@ -954,48 +955,27 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
       const password = String(req.body?.password || '');
       const ip = getIp(req);
 
-      // 1. Admin role check
-      const adminRes = await db.query('SELECT * FROM admins WHERE username = $1', [username]);
-      const adminRow = adminRes.rows[0];
-      if (adminRow && ketCrypto.verifyPassword(password, adminRow.pw_salt, adminRow.pw_hash)) {
-        await db.logEvent('admin_login', { actorType: 'admin', actor: username, ip });
-        const sid = await services.createWebSession('admin', adminRow.id, username);
-        setSessionCookie(res, sid, req);
-        res.json({ ok: true, session: { role: 'admin', id: Number(adminRow.id), username } });
-        return;
-      }
-
-      // 2. Reseller role check
-      const resRes = await db.query('SELECT * FROM resellers WHERE username = $1', [username]);
-      const resRow = resRes.rows[0];
-      if (
-        resRow &&
-        resRow.active &&
-        ketCrypto.verifyPassword(password, resRow.pw_salt, resRow.pw_hash)
-      ) {
-        await db.logEvent('reseller_login', { actorType: 'reseller', actor: username, ip });
-        const sid = await services.createWebSession('reseller', resRow.id, username);
-        setSessionCookie(res, sid, req);
-        res.json({ ok: true, session: { role: 'reseller', id: Number(resRow.id), username } });
-        return;
-      }
-
-      // 3. Standard member role check (supports username OR verified email)
       const userRes = await db.query(
         'SELECT * FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)',
         [username]
       );
       const userRow = userRes.rows[0];
       if (userRow && ketCrypto.verifyPassword(password, userRow.pw_salt, userRow.pw_hash)) {
+        const role = services.ROLES_ALL.includes(userRow.role) ? userRow.role : 'user';
         await db.query('UPDATE users SET last_ip = $1, last_login = $2 WHERE id = $3', [
           ip,
           Math.floor(Date.now() / 1000),
           userRow.id,
         ]);
-        await db.logEvent('web_login', { actorType: 'user', actor: userRow.username, ip });
-        const sid = await services.createWebSession('user', userRow.id, userRow.username);
+        const evType =
+          role === 'admin' ? 'admin_login' : role === 'reseller' ? 'reseller_login' : 'web_login';
+        await db.logEvent(evType, { actorType: role, actor: userRow.username, ip });
+        const sid = await services.createWebSession(role, userRow.id, userRow.username);
         setSessionCookie(res, sid, req);
-        res.json({ ok: true, session: { role: 'user', id: Number(userRow.id), username: userRow.username } });
+        res.json({
+          ok: true,
+          session: { role, id: Number(userRow.id), username: userRow.username },
+        });
         return;
       }
 
@@ -1010,17 +990,20 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     try {
       const username = String(req.body?.username || '').trim();
       const password = String(req.body?.password || '');
-      const r = await db.query('SELECT * FROM admins WHERE username = $1', [username]);
+      const r = await db.query(
+        "SELECT * FROM users WHERE role = 'admin' AND (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))",
+        [username]
+      );
       const row = r.rows[0];
       if (!row || !ketCrypto.verifyPassword(password, row.pw_salt, row.pw_hash)) {
         await db.logEvent('admin_login_fail', { actorType: 'admin', actor: username, ip: getIp(req) });
         res.status(401).json({ ok: false, error: 'Invalid admin credentials' });
         return;
       }
-      await db.logEvent('admin_login', { actorType: 'admin', actor: username, ip: getIp(req) });
-      const sid = await services.createWebSession('admin', row.id, username);
+      await db.logEvent('admin_login', { actorType: 'admin', actor: row.username, ip: getIp(req) });
+      const sid = await services.createWebSession('admin', row.id, row.username);
       setSessionCookie(res, sid, req);
-      res.json({ ok: true, session: { role: 'admin', id: Number(row.id), username } });
+      res.json({ ok: true, session: { role: 'admin', id: Number(row.id), username: row.username } });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
@@ -1030,17 +1013,20 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
     try {
       const username = String(req.body?.username || '').trim();
       const password = String(req.body?.password || '');
-      const r = await db.query('SELECT * FROM resellers WHERE username = $1', [username]);
+      const r = await db.query(
+        "SELECT * FROM users WHERE role = 'reseller' AND (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))",
+        [username]
+      );
       const row = r.rows[0];
-      if (!row || !row.active || !ketCrypto.verifyPassword(password, row.pw_salt, row.pw_hash)) {
+      if (!row || !ketCrypto.verifyPassword(password, row.pw_salt, row.pw_hash)) {
         await db.logEvent('reseller_login_fail', { actorType: 'reseller', actor: username, ip: getIp(req) });
         res.status(401).json({ ok: false, error: 'Invalid reseller credentials' });
         return;
       }
-      await db.logEvent('reseller_login', { actorType: 'reseller', actor: username, ip: getIp(req) });
-      const sid = await services.createWebSession('reseller', row.id, username);
+      await db.logEvent('reseller_login', { actorType: 'reseller', actor: row.username, ip: getIp(req) });
+      const sid = await services.createWebSession('reseller', row.id, row.username);
       setSessionCookie(res, sid, req);
-      res.json({ ok: true, session: { role: 'reseller', id: Number(row.id), username } });
+      res.json({ ok: true, session: { role: 'reseller', id: Number(row.id), username: row.username } });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
@@ -1105,7 +1091,12 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         return;
       }
       if (scope === 'reseller') {
-        if (row.created_by_type !== 'reseller' || Number(row.created_by_id) !== req.ketSession.id) {
+        const resRec = await resolveResellerRecord(req.ketSession);
+        if (
+          !resRec ||
+          row.created_by_type !== 'reseller' ||
+          Number(row.created_by_id) !== Number(resRec.id)
+        ) {
           res.status(403).json({ ok: false, error: 'Forbidden' });
           return;
         }
@@ -1536,15 +1527,28 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
         res.status(400).json({ ok: false, error: 'Username (3+), password (6+), and product are required' });
         return;
       }
-      const exists = await db.query('SELECT 1 FROM resellers WHERE username = $1', [username]);
-      if (exists.rowCount > 0) {
-        res.status(409).json({ ok: false, error: 'Reseller username already taken' });
+      const exists = await db.query(
+        'SELECT 1 FROM resellers WHERE LOWER(username) = LOWER($1)',
+        [username]
+      );
+      const userExists = await db.query(
+        'SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)',
+        [username]
+      );
+      if (exists.rowCount > 0 || userExists.rowCount > 0) {
+        res.status(409).json({ ok: false, error: 'Username already taken' });
         return;
       }
       const { salt, hash } = ketCrypto.hashPassword(password);
+      const now = Math.floor(Date.now() / 1000);
+      await db.query(
+        `INSERT INTO users (username, role, pw_salt, pw_hash, created_at)
+         VALUES ($1, 'reseller', $2, $3, $4)`,
+        [username, salt, hash, now]
+      );
       await db.query(
         'INSERT INTO resellers (username, pw_salt, pw_hash, product_id, credits, created_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [username, salt, hash, pid, credits, Math.floor(Date.now() / 1000), `admin:${req.ketSession.username}`]
+        [username, salt, hash, pid, credits, now, `admin:${req.ketSession.username}`]
       );
       await db.logEvent('reseller_create', {
         actorType: 'admin',
@@ -1560,11 +1564,108 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
   router.get('/api/admin/users', requireDb, requireRole('admin'), async (_req, res) => {
     try {
       const r = await db.query(
-        `SELECT u.id, u.username, u.email, u.hwid, u.last_ip, u.created_at, u.last_login,
+        `SELECT u.id, u.username, u.email, u.role, u.hwid, u.last_ip, u.created_at, u.last_login,
                 (SELECT COUNT(*)::int FROM user_keys uk WHERE uk.user_id = u.id) AS keys
          FROM users u ORDER BY u.created_at DESC LIMIT 500`
       );
       res.json({ ok: true, users: r.rows });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/admin/users/:uid/role', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const uid = Number(req.params.uid);
+      const role = String(req.body?.role || '').trim().toLowerCase();
+      if (!services.ROLES_ALL.includes(role)) {
+        res.status(400).json({ ok: false, error: `Invalid role (use: ${services.ROLES_ALL.join(', ')})` });
+        return;
+      }
+
+      const uRes = await db.query('SELECT * FROM users WHERE id = $1', [uid]);
+      const targetUser = uRes.rows[0];
+      if (!targetUser) {
+        res.status(404).json({ ok: false, error: 'User not found' });
+        return;
+      }
+      if (Number(targetUser.id) === Number(req.ketSession.id) && role !== 'admin') {
+        res.status(400).json({ ok: false, error: 'You cannot remove your own admin role' });
+        return;
+      }
+
+      await db.query('UPDATE users SET role = $1 WHERE id = $2', [role, uid]);
+      await db.query(
+        'UPDATE web_sessions SET subject_type = $1 WHERE LOWER(username) = LOWER($2)',
+        [role, targetUser.username]
+      );
+
+      if (role === 'reseller') {
+        const resRow = await db.query(
+          'SELECT id FROM resellers WHERE LOWER(username) = LOWER($1)',
+          [targetUser.username]
+        );
+        if (resRow.rows[0]) {
+          await db.query('UPDATE resellers SET active = TRUE WHERE id = $1', [resRow.rows[0].id]);
+        } else {
+          const requestedPid = Number(req.body?.product_id || 0);
+          let pid = requestedPid;
+          if (!pid) {
+            const firstProd = await db.query('SELECT id FROM products ORDER BY id ASC LIMIT 1');
+            pid = Number(firstProd.rows[0]?.id || 0);
+          }
+          if (pid) {
+            await db.query(
+              `INSERT INTO resellers (username, pw_salt, pw_hash, product_id, credits, active, created_at, created_by)
+               VALUES ($1,$2,$3,$4,-1,TRUE,$5,$6)`,
+              [
+                targetUser.username,
+                targetUser.pw_salt,
+                targetUser.pw_hash,
+                pid,
+                Math.floor(Date.now() / 1000),
+                `admin:${req.ketSession.username}`,
+              ]
+            );
+          }
+        }
+      } else {
+        await db.query('UPDATE resellers SET active = FALSE WHERE LOWER(username) = LOWER($1)', [
+          targetUser.username,
+        ]);
+      }
+
+      await db.logEvent('user_role_change', {
+        actorType: 'admin',
+        actor: req.ketSession.username,
+        detail: `${targetUser.username}: ${targetUser.role || 'user'} -> ${role}`,
+      });
+      res.json({ ok: true, id: uid, role });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/api/admin/users/:uid/reset-hwid', requireDb, requireRole('admin'), async (req, res) => {
+    try {
+      const uid = Number(req.params.uid);
+      const uRes = await db.query('SELECT id, username FROM users WHERE id = $1', [uid]);
+      const targetUser = uRes.rows[0];
+      if (!targetUser) {
+        res.status(404).json({ ok: false, error: 'User not found' });
+        return;
+      }
+      await db.query('UPDATE users SET hwid = NULL WHERE id = $1', [uid]);
+      await db.query(
+        'UPDATE keys SET hwid = NULL WHERE bound_user_id = $1 OR id IN (SELECT key_id FROM user_keys WHERE user_id = $1)',
+        [uid]
+      );
+      await db.logEvent('user_reset_hwid', {
+        actorType: 'admin',
+        actor: req.ketSession.username,
+        detail: targetUser.username,
+      });
+      res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
@@ -1594,7 +1695,12 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
   // ========================================================================= //
   router.get('/api/reseller/overview', requireDb, requireRole('reseller'), async (req, res) => {
     try {
-      const rid = req.ketSession.id;
+      const meRec = await resolveResellerRecord(req.ketSession);
+      if (!meRec) {
+        res.status(404).json({ ok: false, error: 'Reseller profile not configured' });
+        return;
+      }
+      const rid = meRec.id;
       const [meRes, keysRes] = await Promise.all([
         db.query(
           `SELECT r.id, r.username, r.product_id, r.credits, r.active, p.name AS product_name, p.slug AS product_slug
@@ -1631,8 +1737,11 @@ export function createApiRouter({ loaderFallbackPath, publicImagesDir }) {
 
   router.post('/api/reseller/keys/generate', requireDb, requireRole('reseller'), async (req, res) => {
     try {
-      const rid = req.ketSession.id;
-      const me = (await db.query('SELECT * FROM resellers WHERE id = $1', [rid])).rows[0];
+      const me = await resolveResellerRecord(req.ketSession);
+      if (!me) {
+        res.status(404).json({ ok: false, error: 'Reseller profile not configured' });
+        return;
+      }
       const count = Math.max(1, Math.min(Number(req.body?.count || 1), 100));
       const duration = parseDuration(req.body);
       if (me.credits !== -1 && count > me.credits) {

@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT UNIQUE NOT NULL,
   email TEXT,
   email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  role TEXT NOT NULL DEFAULT 'user',
   pw_salt TEXT NOT NULL,
   pw_hash TEXT NOT NULL,
   hwid TEXT,
@@ -153,6 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_email_verif_email ON email_verifications(LOWER(em
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(LOWER(email)) WHERE email IS NOT NULL;
 `;
 
@@ -421,24 +423,63 @@ export async function initDatabase() {
       console.log('[Ketamine API] Seeded default products: ROB RUN, FORTNITE, RAINBOW SIX SIEGE');
     }
 
-    // Bootstrap admin account
+    // Migrate legacy admins & resellers into unified users.role table
+    const legacyAdmins = await query('SELECT username, pw_salt, pw_hash, created_at FROM admins');
+    for (const a of legacyAdmins.rows) {
+      await query(
+        `INSERT INTO users (username, role, pw_salt, pw_hash, created_at)
+         VALUES ($1, 'admin', $2, $3, $4)
+         ON CONFLICT (username) DO UPDATE SET role = 'admin'`,
+        [a.username, a.pw_salt, a.pw_hash, a.created_at]
+      );
+    }
+
+    const legacyResellers = await query(
+      'SELECT username, pw_salt, pw_hash, active, created_at FROM resellers'
+    );
+    for (const r of legacyResellers.rows) {
+      const targetRole = r.active ? 'reseller' : 'user';
+      await query(
+        `INSERT INTO users (username, role, pw_salt, pw_hash, created_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (username) DO UPDATE SET role = CASE WHEN users.role = 'admin' THEN 'admin' ELSE EXCLUDED.role END`,
+        [r.username, targetRole, r.pw_salt, r.pw_hash, r.created_at]
+      );
+    }
+
+    // Optional env-based role promotion: ADMIN_USERS=user1,user2@email.com
+    const adminUsersEnv = (process.env.ADMIN_USERS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (adminUsersEnv.length > 0) {
+      const promoted = await query(
+        `UPDATE users SET role = 'admin'
+         WHERE (LOWER(username) = ANY($1::text[]) OR LOWER(email) = ANY($1::text[]))
+           AND role <> 'admin'
+         RETURNING username`,
+        [adminUsersEnv]
+      );
+      if (promoted.rowCount > 0) {
+        console.log(
+          `[Ketamine API] Promoted to admin via ADMIN_USERS: ${promoted.rows.map((r) => r.username).join(', ')}`
+        );
+      }
+    }
+
+    // Bootstrap default admin account if no user with role='admin' exists (or reset requested)
     const resetAdmin = process.env.KETAMINE_RESET_ADMIN === '1';
-    const existingAdmin = (await query('SELECT id FROM admins LIMIT 1')).rows[0];
+    const existingAdmin = (await query("SELECT id, username FROM users WHERE role = 'admin' LIMIT 1")).rows[0];
     if (resetAdmin || !existingAdmin) {
       const password = (process.env.ADMIN_PASSWORD || '').trim() || ketCrypto.genAdminPassword();
       const { salt, hash } = ketCrypto.hashPassword(password);
       const now = Math.floor(Date.now() / 1000);
-      if (existingAdmin) {
-        await query(
-          "UPDATE admins SET pw_salt = $1, pw_hash = $2 WHERE username = 'admin'",
-          [salt, hash]
-        );
-      } else {
-        await query(
-          "INSERT INTO admins (username, pw_salt, pw_hash, created_at) VALUES ('admin', $1, $2, $3)",
-          [salt, hash, now]
-        );
-      }
+      await query(
+        `INSERT INTO users (username, role, pw_salt, pw_hash, created_at)
+         VALUES ('admin', 'admin', $1, $2, $3)
+         ON CONFLICT (username) DO UPDATE SET role = 'admin', pw_salt = EXCLUDED.pw_salt, pw_hash = EXCLUDED.pw_hash`,
+        [salt, hash, now]
+      );
       await logEvent('admin_init', { actorType: 'system', actor: 'admin' });
       const fp = ketCrypto.publicFingerprint(serverKey);
       console.log(
